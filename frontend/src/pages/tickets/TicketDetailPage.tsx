@@ -62,6 +62,8 @@ export default function TicketDetailPage() {
   const confirm = useConfirm()
   const { user, hasRole } = useAuth()
   const isStaff = hasRole('ADMIN', 'ENGINEER')
+  // The Administrator can still change a resolved or closed ticket (the override for a mistake).
+  const isAdmin = hasRole('ADMIN')
   const [comment, setComment] = useState('')
   const [internal, setInternal] = useState(false)
   const [articlePicker, setArticlePicker] = useState(false)
@@ -112,8 +114,9 @@ export default function TicketDetailPage() {
   const t = ticket.data
   const closed = t.status === 'CLOSED'
   const finished = t.status === 'RESOLVED' || closed
-  // Resolved / closed tickets are read-only for staff: the customer confirms or reopens. Internal notes still work.
-  const staffLocked = isStaff && finished
+  // Resolved / closed tickets are read-only for engineers: the customer confirms or reopens (or an
+  // Administrator steps in). Internal notes still work.
+  const staffLocked = isStaff && !isAdmin && finished
   // A reply to an internal note stays internal, and on a resolved ticket staff can only add notes.
   const asNote = internal || replyLocksInternal || staffLocked
 
@@ -132,6 +135,23 @@ export default function TicketDetailPage() {
   ]
   if (t.requester && !requesterOpts.some((o) => o.value === t.requester?.id)) {
     requesterOpts.push({ value: t.requester.id, label: `${t.requester.firstName} ${t.requester.lastName}`, description: 'No longer active' })
+  }
+
+  /**
+   * An engineer can't take a ticket back once it's resolved, so resolving asks first. The
+   * Administrator can undo it, so they aren't asked.
+   */
+  const changeStatus = async (s: TicketStatus) => {
+    if (s === 'ON_HOLD') { setHoldOpen(true); return }
+    if (s === 'RESOLVED' && isStaff && !isAdmin) {
+      const ok = await confirm({
+        title: 'Resolve this ticket?',
+        message: "Are you sure this ticket is resolved? After this you won't be able to change its status. The customer can close it or reopen it, and an Administrator can still change it.",
+        confirmLabel: 'Yes, resolve it',
+      })
+      if (!ok) return
+    }
+    setStatus.mutate(s)
   }
 
   // Exactly the moves the backend accepts (TicketTransitions), so the two can't drift apart.
@@ -269,7 +289,7 @@ export default function TicketDetailPage() {
                 <div>
                   <p className="text-xs uppercase tracking-wide text-muted">Status</p>
                   {/* On Hold needs a reason, so it opens a dialog instead of changing the status directly. */}
-                  <SelectMenu className="mt-1" value={t.status} onChange={(s) => (s === 'ON_HOLD' ? setHoldOpen(true) : setStatus.mutate(s))} options={statusOptions} disabled={statusOptions.length <= 1} />
+                  <SelectMenu className="mt-1" value={t.status} onChange={(s) => void changeStatus(s)} options={statusOptions} disabled={statusOptions.length <= 1} />
                   {reopenLocked && <p className="mt-1.5 text-xs text-muted">Was {t.status === 'CLOSED' ? 'closed' : 'resolved'} more than 7 days ago — it can no longer be reopened.</p>}
                   {t.status === 'ON_HOLD' && (
                     <div className="mt-2 rounded-lg bg-purple-100 px-3 py-2 text-xs text-purple-700">

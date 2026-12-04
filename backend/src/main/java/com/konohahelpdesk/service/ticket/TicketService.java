@@ -213,7 +213,7 @@ public class TicketService {
             ? comments.findByTicketIdOrderByCreatedAtAsc(id)
             : comments.findByTicketIdAndInternalFalseOrderByCreatedAtAsc(id);
         TicketResponse r = withSla(t, TicketResponse.full(t, visible, media.listFor(MediaKind.TICKET_ATTACHMENT, id)));
-        r.setAllowedStatuses(TicketTransitions.allowed(isStaff(actor), t.getStatus(), finishedAt(t), LocalDateTime.now()));
+        r.setAllowedStatuses(TicketTransitions.allowed(mover(actor), t.getStatus(), finishedAt(t), LocalDateTime.now()));
         return r;
     }
 
@@ -422,18 +422,23 @@ public class TicketService {
         if (next == TicketStatus.ON_HOLD && staff) {
             throw new BusinessRuleException("Putting a ticket on hold needs a reason — use PATCH /api/tickets/" + id + "/hold");
         }
-        if (!TicketTransitions.canMove(staff, cur, next)) {
+        TicketTransitions.Mover who = mover(actor);
+        if (!TicketTransitions.canMove(who, cur, next)) {
             if (!staff) throw new AccessDeniedException("Customers can only close a resolved ticket or reopen it");
-            if (!TicketTransitions.staffCanEdit(cur)) {
+            if (!TicketTransitions.canEdit(who, cur)) {
                 throw new BusinessRuleException("This ticket is " + label(cur).toLowerCase(java.util.Locale.ROOT)
-                    + ". Only the customer can close or reopen it.");
+                    + ". Only the customer or an Administrator can close or reopen it.");
             }
             throw new BusinessRuleException("A ticket can't go from " + label(cur) + " to " + label(next) + ".");
         }
         // Reopen window: once a ticket has sat resolved/closed for more than 7 days, it's locked,
         // so old tickets don't get resurrected indefinitely.
-        boolean reopening = (cur == TicketStatus.RESOLVED || cur == TicketStatus.CLOSED) && next == TicketStatus.OPEN;
-        if (reopening && TicketTransitions.reopenExpired(finishedAt(t), LocalDateTime.now())) {
+        // An Admin may also send it straight back to In Progress; that is a reopen too.
+        boolean reopening = (cur == TicketStatus.RESOLVED || cur == TicketStatus.CLOSED)
+            && (next == TicketStatus.OPEN || next == TicketStatus.IN_PROGRESS);
+        // The Admin is the override for a ticket finished by mistake, so the window doesn't bind them.
+        if (reopening && who != TicketTransitions.Mover.ADMIN
+                && TicketTransitions.reopenExpired(finishedAt(t), LocalDateTime.now())) {
             throw new BusinessRuleException("This ticket was " + (cur == TicketStatus.CLOSED ? "closed" : "resolved")
                 + " more than " + TicketTransitions.REOPEN_WINDOW_DAYS + " days ago and can no longer be reopened");
         }
@@ -444,7 +449,7 @@ public class TicketService {
         long shiftedMinutes = leavingHold ? releaseHold(t, LocalDateTime.now()) : 0;
 
         t.setStatus(next);
-        if (next == TicketStatus.RESOLVED) t.setResolvedAt(LocalDateTime.now());
+        if (next == TicketStatus.RESOLVED) { t.setResolvedAt(LocalDateTime.now()); t.setClosedAt(null); }
         if (next == TicketStatus.CLOSED) t.setClosedAt(LocalDateTime.now());
         if (next == TicketStatus.OPEN || next == TicketStatus.IN_PROGRESS) { t.setResolvedAt(null); t.setClosedAt(null); }
 
@@ -616,7 +621,7 @@ public class TicketService {
     public TicketResponse changeRequester(User actor, Long id, Long requesterId) {
         requireStaff(actor);
         Ticket t = loadAccessible(actor, id);
-        requireStaffEditable(t);
+        requireStaffEditable(actor, t);
         User next = requesterId == null ? null : requesterFor(t.getCompany(), requesterId);
         User cur = t.getRequester();
         Long curId = cur == null ? null : cur.getId();
@@ -646,7 +651,7 @@ public class TicketService {
     public TicketResponse setPriority(User actor, Long id, TicketPriority next) {
         requireStaff(actor);
         Ticket t = loadAccessible(actor, id);
-        requireStaffEditable(t);
+        requireStaffEditable(actor, t);
         TicketPriority cur = t.getPriority();
         if (cur == next) return get(actor, id);
 
@@ -681,7 +686,7 @@ public class TicketService {
     public TicketResponse assign(User actor, Long id, Long assigneeId) {
         requireStaff(actor);
         Ticket t = loadAccessible(actor, id);
-        requireStaffEditable(t);
+        requireStaffEditable(actor, t);
         if (assigneeId == null) {
             t.setAssignee(null);
             system(t, actor.getFirstName() + " removed the assignee.");
@@ -750,7 +755,7 @@ public class TicketService {
         if (t.getStatus() == TicketStatus.CLOSED) throw new BusinessRuleException("This ticket is closed. Reopen it to comment.");
         boolean staff = isStaff(actor);
         // Resolved: staff may still add internal notes; the next public word is the customer's.
-        if (staff && !req.isInternal() && !TicketTransitions.staffCanEdit(t.getStatus())) {
+        if (staff && !req.isInternal() && !TicketTransitions.canEdit(mover(actor), t.getStatus())) {
             throw new BusinessRuleException("This ticket is resolved. Only the customer can reopen it — you can still add an internal note.");
         }
         // A customer replying on a resolved ticket is saying it isn't fixed: that reopens it.
@@ -937,7 +942,7 @@ public class TicketService {
     public TicketResponse attach(User actor, Long id, MultipartFile file) {
         Ticket t = loadAccessible(actor, id);
         if (t.getStatus() == TicketStatus.CLOSED) throw new BusinessRuleException("This ticket is closed.");
-        if (isStaff(actor)) requireStaffEditable(t);
+        if (isStaff(actor)) requireStaffEditable(actor, t);
         if (media.listFor(MediaKind.TICKET_ATTACHMENT, id).size() >= mediaCfg.getMaxAttachmentsPerTicket()) {
             throw new BusinessRuleException("This ticket already has the maximum of " + mediaCfg.getMaxAttachmentsPerTicket() + " attachments");
         }
@@ -952,7 +957,7 @@ public class TicketService {
     public void removeAttachment(User actor, Long id, String mediaId) {
         Ticket t = loadAccessible(actor, id);
         if (t.getStatus() == TicketStatus.CLOSED) throw new BusinessRuleException("This ticket is closed.");
-        if (isStaff(actor)) requireStaffEditable(t);
+        if (isStaff(actor)) requireStaffEditable(actor, t);
         MediaFile m = media.get(mediaId);
         if (m.getKind() != MediaKind.TICKET_ATTACHMENT || !m.getOwnerId().equals(t.getId())) {
             throw new ResourceNotFoundException("File not found");
@@ -1035,11 +1040,16 @@ public class TicketService {
         if (!isStaff(u)) throw new AccessDeniedException("Forbidden");
     }
 
-    /** Resolved and closed tickets are read-only for staff (only internal notes are still allowed). */
-    private static void requireStaffEditable(Ticket t) {
-        if (!TicketTransitions.staffCanEdit(t.getStatus())) {
+    private static TicketTransitions.Mover mover(User u) {
+        if (u.getRole() == Roles.ADMIN) return TicketTransitions.Mover.ADMIN;
+        return isStaff(u) ? TicketTransitions.Mover.STAFF : TicketTransitions.Mover.CUSTOMER;
+    }
+
+    /** Resolved and closed tickets are read-only for staff other than the Admin (internal notes are still allowed). */
+    private static void requireStaffEditable(User actor, Ticket t) {
+        if (!TicketTransitions.canEdit(mover(actor), t.getStatus())) {
             throw new BusinessRuleException("This ticket is " + label(t.getStatus()).toLowerCase(java.util.Locale.ROOT)
-                + " and can't be changed. Only the customer can reopen it.");
+                + " and can't be changed. Only the customer or an Administrator can reopen it.");
         }
     }
 

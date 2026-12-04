@@ -185,20 +185,37 @@ class TicketServiceRulesTest {
         assertThrows(AccessDeniedException.class, () -> service.setStatus(member, t.getId(), TicketStatus.RESOLVED));
     }
 
-    // ── G4: resolved is read-only for staff ──────────────────────────────────
+    // ── G4: resolved is read-only for engineers (the Admin can override) ──────────────────────────────────
 
     @Test
-    void staffCannotChangeAResolvedTicket() {
+    void engineerCannotChangeAResolvedTicket() {
         Ticket t = ticket(member, member, TicketStatus.RESOLVED);
-        assertThrows(BusinessRuleException.class, () -> service.setStatus(admin, t.getId(), TicketStatus.IN_PROGRESS));
-        assertThrows(BusinessRuleException.class, () -> service.setStatus(admin, t.getId(), TicketStatus.CLOSED));
-        assertThrows(BusinessRuleException.class, () -> service.setPriority(admin, t.getId(), TicketPriority.CRITICAL));
-        assertThrows(BusinessRuleException.class, () -> service.assign(admin, t.getId(), null));
-        assertThrows(BusinessRuleException.class, () -> service.changeRequester(admin, t.getId(), null));
-        assertThrows(BusinessRuleException.class, () -> service.comment(admin, t.getId(), comment("public", false)));
-        assertThrows(BusinessRuleException.class, () -> service.removeAttachment(admin, t.getId(), "x"));
+        assertThrows(BusinessRuleException.class, () -> service.setStatus(engineer, t.getId(), TicketStatus.IN_PROGRESS));
+        assertThrows(BusinessRuleException.class, () -> service.setStatus(engineer, t.getId(), TicketStatus.CLOSED));
+        assertThrows(BusinessRuleException.class, () -> service.setPriority(engineer, t.getId(), TicketPriority.CRITICAL));
+        assertThrows(BusinessRuleException.class, () -> service.assign(engineer, t.getId(), null));
+        assertThrows(BusinessRuleException.class, () -> service.changeRequester(engineer, t.getId(), null));
+        assertThrows(BusinessRuleException.class, () -> service.comment(engineer, t.getId(), comment("public", false)));
+        assertThrows(BusinessRuleException.class, () -> service.removeAttachment(engineer, t.getId(), "x"));
         assertEquals(TicketStatus.RESOLVED, t.getStatus());
         assertEquals(TicketPriority.MEDIUM, t.getPriority());
+    }
+
+    @Test
+    void adminCanStillChangeAResolvedTicket() {
+        Ticket t = ticket(member, member, TicketStatus.RESOLVED);
+        t.setResolvedAt(LocalDateTime.now().minusDays(30));   // past the customer's reopen window
+        service.setPriority(admin, t.getId(), TicketPriority.CRITICAL);
+        assertEquals(TicketPriority.CRITICAL, t.getPriority());
+        service.setStatus(admin, t.getId(), TicketStatus.OPEN);
+        assertEquals(TicketStatus.OPEN, t.getStatus());
+        assertNull(t.getResolvedAt());
+
+        Ticket closed = ticket(member, member, TicketStatus.CLOSED);
+        closed.setClosedAt(LocalDateTime.now());
+        service.setStatus(admin, closed.getId(), TicketStatus.IN_PROGRESS);
+        assertEquals(TicketStatus.IN_PROGRESS, closed.getStatus());
+        assertNull(closed.getClosedAt());
     }
 
     @Test
@@ -251,6 +268,8 @@ class TicketServiceRulesTest {
     void detailResponseCarriesTheAllowedStatuses() {
         Ticket t = ticket(member, member, TicketStatus.IN_PROGRESS);
         assertEquals(List.of(TicketStatus.IN_PROGRESS, TicketStatus.ON_HOLD, TicketStatus.RESOLVED),
+            service.get(engineer, t.getId()).getAllowedStatuses());
+        assertEquals(List.of(TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.ON_HOLD, TicketStatus.RESOLVED, TicketStatus.CLOSED),
             service.get(admin, t.getId()).getAllowedStatuses());
         assertEquals(List.of(TicketStatus.IN_PROGRESS), service.get(member, t.getId()).getAllowedStatuses());
     }
