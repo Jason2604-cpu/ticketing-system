@@ -12,6 +12,7 @@ import { assetsApi } from '../../api/assets'
 import { errorMessage } from '../../lib/api'
 import { AssetGroupFormModal } from './AssetGroupFormModal'
 import { AssetTable } from './AssetTable'
+import { useAssetPaths } from './assetPaths'
 
 /**
  * One asset group: its details and the assets currently in it. View-only for membership —
@@ -21,6 +22,7 @@ export default function AssetGroupDetailPage() {
   const { groupId: raw } = useParams()
   const groupId = Number(raw)
   const navigate = useNavigate()
+  const paths = useAssetPaths()
   const [editing, setEditing] = useState(false)
 
   const group = useQuery({
@@ -44,7 +46,7 @@ export default function AssetGroupDetailPage() {
     return <><Topbar title="Asset group" search={false} newTicket={false} /><Page><Alert>{group.error ? errorMessage(group.error) : "Couldn't load this group. It may have been deleted."}</Alert></Page></>
   }
 
-  const backTo = `/admin/assets/company/${g.companyId}?tab=groups`
+  const backTo = paths.register(g.companyId, 'groups')
   const rows = assets.data ?? []
 
   return (
@@ -73,14 +75,14 @@ export default function AssetGroupDetailPage() {
               icon={<Boxes size={22} />}
               title="No assets in this group yet"
               hint="To add one, open an asset (or add a new one) and choose this group in its Asset group field."
-              action={<Link to={`/admin/assets/company/${g.companyId}`}><Button variant="secondary">Go to assets</Button></Link>}
+              action={<Link to={paths.register(g.companyId)}><Button variant="secondary">Go to assets</Button></Link>}
             />
           </Card>
         ) : (
           <>
             <p className="mb-2 text-sm text-muted">{rows.length} asset{rows.length === 1 ? '' : 's'} in this group</p>
             <Card className="overflow-hidden">
-              <AssetTable rows={rows} showGroup={false} onOpen={(a) => navigate(`/admin/assets/${a.id}`)} />
+              <AssetTable rows={rows} showGroup={false} onOpen={(a) => navigate(paths.asset(a.id))} />
             </Card>
           </>
         )}

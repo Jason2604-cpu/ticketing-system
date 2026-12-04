@@ -401,8 +401,24 @@ export interface Asset {
   notes?: string | null
   warrantyReminderEnabled: boolean
   warrantyReminderDays?: number | null
+  ownership: AssetOwnership
+  ownershipOther?: string | null
+  /** Resolved for display: the company's name, the vendor's name, or the free text. */
+  ownershipLabel: string
+  /** Who saved it last, if recorded; and whether that was someone on the customer's side. */
+  lastEditedBy?: string | null
+  lastEditedByCustomer: boolean
   createdAt: string
   updatedAt: string
+}
+
+/** Who owns the kit: the customer company, the vendor (from the Administrator settings), or someone else. */
+export type AssetOwnership = 'COMPANY' | 'VENDOR' | 'OTHER'
+
+/** Install-wide settings kept by the Administrator. */
+export interface SystemSettings {
+  /** The organisation hosting this helpdesk, shown as an asset's owner when it is vendor-owned. */
+  vendorName?: string | null
 }
 
 /** The light form of an asset, embedded in groups and contracts. */
@@ -473,6 +489,9 @@ export interface AssetRequest {
   notes?: string
   warrantyReminderEnabled: boolean
   warrantyReminderDays?: number | null
+  ownership: AssetOwnership
+  /** Required when ownership is OTHER. */
+  ownershipOther?: string | null
 }
 
 /** Stored lifecycle — only what a human sets. Everything date-driven is `ContractState`. */

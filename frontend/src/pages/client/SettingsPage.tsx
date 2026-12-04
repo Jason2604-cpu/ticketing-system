@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Building2, Lock, MailCheck, Plus, Save, Shield, User as UserIcon, UserCheck, Users, UserX } from 'lucide-react'
+import { Bell, Briefcase, Building2, Lock, MailCheck, Plus, Save, Shield, User as UserIcon, UserCheck, Users, UserX } from 'lucide-react'
 import { Topbar } from '../../components/layout/Topbar'
 import { Page } from '../../components/layout/AppShell'
 import { Card, CardBody } from '../../components/ui/Card'
@@ -18,12 +18,13 @@ import { useAuth } from '../../auth/useAuth'
 import { authApi } from '../../api/auth'
 import { profileApi, teamApi } from '../../api/users'
 import { companiesApi } from '../../api/companies'
+import { settingsApi } from '../../api/settings'
 import { api, errorMessage, isApiError } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { formatMonthYear } from '../../lib/format'
 import type { InviteTeamMemberRequest, NotificationPreferences, User, UserStatus } from '../../types'
 
-type Tab = 'profile' | 'team' | 'company' | 'notifications' | 'security'
+type Tab = 'profile' | 'team' | 'company' | 'vendor' | 'notifications' | 'security'
 
 /** Client Portal → Settings. Also used as the profile page for staff (fewer tabs). */
 export default function SettingsPage() {
@@ -36,6 +37,7 @@ export default function SettingsPage() {
     { key: 'profile', label: 'Profile', icon: <UserIcon size={16} />, show: true },
     { key: 'team', label: 'Team Members', icon: <Users size={16} />, show: isCustomerAdmin },
     { key: 'company', label: 'Company Info', icon: <Building2 size={16} />, show: isClient },
+    { key: 'vendor', label: 'Vendor', icon: <Briefcase size={16} />, show: hasRole('ADMIN') },
     { key: 'notifications', label: 'Notifications', icon: <Bell size={16} />, show: true },
     { key: 'security', label: 'Security', icon: <Shield size={16} />, show: true },
   ]
@@ -57,6 +59,7 @@ export default function SettingsPage() {
             {tab === 'profile' && <ProfileTab />}
             {tab === 'team' && user?.companyId && <TeamTab companyId={user.companyId} />}
             {tab === 'company' && user?.companyId && <CompanyTab companyId={user.companyId} isCustomerAdmin={isCustomerAdmin} />}
+            {tab === 'vendor' && <VendorTab />}
             {tab === 'notifications' && <NotificationsTab />}
             {tab === 'security' && <SecurityTab />}
           </div>
@@ -231,6 +234,40 @@ function CompanyTab({ companyId, isCustomerAdmin }: { companyId: number; isCusto
         </SectionCard>
       )}
     </>
+  )
+}
+
+/**
+ * Administrator only: the organisation hosting this helpdesk. It is what a vendor-owned asset
+ * shows under "Owned by", on both the staff and the customer screens.
+ */
+function VendorTab() {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const settings = useQuery({ queryKey: ['settings'], queryFn: settingsApi.get })
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? settings.data?.vendorName ?? ''
+  const save = useMutation({
+    mutationFn: () => settingsApi.update({ vendorName: value.trim() || null }),
+    onSuccess: (saved) => {
+      qc.setQueryData(['settings'], saved)
+      void qc.invalidateQueries({ queryKey: ['assets'] })
+      setDraft(null)
+      toast('Vendor name saved')
+    },
+  })
+  const fields = isApiError(save.error) ? save.error.fields ?? {} : {}
+  return (
+    <SectionCard title="Vendor" subtitle="The company providing this helpdesk. Equipment marked as vendor-owned shows this name as its owner.">
+      <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }} className="space-y-4">
+        {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
+        {settings.isError && <Alert>{errorMessage(settings.error)}</Alert>}
+        <Field label="Vendor name" hint="Leave blank to show “Vendor”." error={fields.vendorName}>
+          <Input value={value} maxLength={120} disabled={settings.isLoading} onChange={(e) => setDraft(e.target.value)} placeholder="Konoha IT Services" />
+        </Field>
+        <div className="flex justify-end"><Button type="submit" loading={save.isPending} disabled={settings.isLoading}><Save size={16} /> Save</Button></div>
+      </form>
+    </SectionCard>
   )
 }
 

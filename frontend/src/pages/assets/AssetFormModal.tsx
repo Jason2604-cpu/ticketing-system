@@ -8,10 +8,12 @@ import { Alert } from '../../components/ui/Misc'
 import { useToast } from '../../components/ui/useToast'
 import { assetsApi } from '../../api/assets'
 import { assetGroupsApi } from '../../api/assetGroups'
+import { settingsApi } from '../../api/settings'
 import { errorMessage, isApiError } from '../../lib/api'
-import type { Asset, AssetRequest, AssetStatus, AssetType } from '../../types'
+import type { Asset, AssetOwnership, AssetRequest, AssetStatus, AssetType } from '../../types'
 import { ASSET_STATUSES, ASSET_TYPES } from './assetMeta'
 import { AssetAssignmentField, type AssignmentValue } from './AssetAssignmentField'
+import { useAssetPaths } from './assetPaths'
 
 /** Types that normally belong to one identifiable person. A hint for the form, never a rule. */
 const PERSONAL: AssetType[] = ['LAPTOP', 'WORKSTATION']
@@ -37,6 +39,8 @@ const blank = (companyId: number): AssetRequest => ({
   notes: '',
   warrantyReminderEnabled: false,
   warrantyReminderDays: 30,
+  ownership: 'COMPANY',
+  ownershipOther: '',
 })
 
 const fromAsset = (a: Asset): AssetRequest => ({
@@ -60,6 +64,8 @@ const fromAsset = (a: Asset): AssetRequest => ({
   notes: a.notes ?? '',
   warrantyReminderEnabled: a.warrantyReminderEnabled,
   warrantyReminderDays: a.warrantyReminderDays ?? 30,
+  ownership: a.ownership ?? 'COMPANY',
+  ownershipOther: a.ownershipOther ?? '',
 })
 
 /**
@@ -88,6 +94,16 @@ export function AssetFormModal({ asset, companyId, companyName, onClose, onSaved
   const [assignmentTouched, setAssignmentTouched] = useState(editing)
 
   const groups = useQuery({ queryKey: ['asset-groups', companyId], queryFn: () => assetGroupsApi.list(companyId) })
+  const settings = useQuery({ queryKey: ['settings'], queryFn: settingsApi.get, staleTime: 5 * 60_000 })
+  // Warranty reminders are the support team's to arm, so a Company Admin doesn't see the toggle;
+  // the server keeps whatever the team set when the Company Admin saves.
+  const { client } = useAssetPaths()
+  const ownerCompany = companyName ?? asset?.companyName ?? 'This company'
+  const ownershipOptions: { value: AssetOwnership; label: string }[] = [
+    { value: 'COMPANY', label: ownerCompany },
+    { value: 'VENDOR', label: settings.data?.vendorName || 'Vendor' },
+    { value: 'OTHER', label: 'Others' },
+  ]
 
   const set = <K extends keyof AssetRequest>(key: K, value: AssetRequest[K]) =>
     setForm((f) => ({ ...f, [key]: value }))
@@ -151,7 +167,10 @@ export function AssetFormModal({ asset, companyId, companyName, onClose, onSaved
     }
     // Checked here as well as on the server because the toggle is the thing being switched on:
     // "saved, but silently does nothing" is a worse answer than "set an end date first".
-    if (form.warrantyReminderEnabled && !form.warrantyEnd) {
+    if (form.ownership === 'OTHER' && !form.ownershipOther?.trim()) {
+      setError('Enter who owns this asset'); return
+    }
+    if (!client && form.warrantyReminderEnabled && !form.warrantyEnd) {
       setError('Set a warranty end date before turning the reminder on'); return
     }
 
@@ -166,6 +185,7 @@ export function AssetFormModal({ asset, companyId, companyName, onClose, onSaved
       serialNumber: trim(form.serialNumber),
       location: trim(form.location),
       notes: trim(form.notes),
+      ownershipOther: form.ownership === 'OTHER' ? trim(form.ownershipOther ?? '') : null,
       guestName: trim(form.guestName),
       guestEmail: trim(form.guestEmail),
       purchaseDate: form.purchaseDate || null,
@@ -226,6 +246,24 @@ export function AssetFormModal({ asset, companyId, companyName, onClose, onSaved
           <Field label="Location (optional)">
             <Input value={form.location ?? ''} onChange={(e) => set('location', e.target.value)} placeholder="DC Rack B3" />
           </Field>
+          <Field label="Owned by" error={fieldErrors.ownershipOther}>
+            <SelectMenu
+              value={form.ownership}
+              onChange={(v) => set('ownership', v as AssetOwnership)}
+              options={ownershipOptions}
+            />
+          </Field>
+          {form.ownership === 'OTHER' ? (
+            <Field label="Owner's name" error={fieldErrors.ownershipOther}>
+              <Input
+                value={form.ownershipOther ?? ''}
+                onChange={(e) => set('ownershipOther', e.target.value)}
+                placeholder="e.g. the leasing company"
+                maxLength={120}
+                invalid={!!fieldErrors.ownershipOther}
+              />
+            </Field>
+          ) : <div className="hidden sm:block" />}
           <Field
             label="Asset group (optional)"
             hint={groups.data?.length === 0 ? 'This company has no groups yet — create one under the Asset groups tab.' : 'A contract that covers this group covers this asset.'}
@@ -271,7 +309,7 @@ export function AssetFormModal({ asset, companyId, companyName, onClose, onSaved
             </Field>
           </div>
 
-          <div className="mt-4 rounded-lg border border-line p-3">
+          {!client && <div className="mt-4 rounded-lg border border-line p-3">
             <Checkbox
               label="Email a reminder before the warranty ends"
               checked={form.warrantyReminderEnabled}
@@ -297,7 +335,7 @@ export function AssetFormModal({ asset, companyId, companyName, onClose, onSaved
                 <span className="text-sm text-muted">days before it expires</span>
               </div>
             )}
-          </div>
+          </div>}
         </div>
 
         <Field label="Notes (optional)">

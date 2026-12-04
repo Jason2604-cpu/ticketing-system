@@ -39,7 +39,7 @@ public class AssetController {
 
     /** The gate every write method uses. Kept as one constant so they can't drift apart. */
     private static final String CAN_WRITE =
-        "hasAnyRole('ADMIN','ENGINEER') or hasAuthority('PRIV_MANAGE_ASSETS')";
+        "hasAnyRole('ADMIN','ENGINEER','CUSTOMER_ADMIN') or hasAuthority('PRIV_MANAGE_ASSETS')";
 
     private final AssetService assets;
     private final CurrentUser currentUser;

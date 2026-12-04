@@ -55,7 +55,6 @@ const AssetCompaniesPage = lazyPage(() => import('./pages/assets/AssetCompaniesP
 const AssetsPage = lazyPage(() => import('./pages/assets/AssetsPage'))
 const AssetDetailPage = lazyPage(() => import('./pages/assets/AssetDetailPage'))
 const AssetGroupDetailPage = lazyPage(() => import('./pages/assets/AssetGroupDetailPage'))
-const ClientAssetsPage = lazyPage(() => import('./pages/client/ClientAssetsPage'))
 const ContractDetailPage = lazyPage(() => import('./pages/contracts/ContractDetailPage'))
 const ClientOverviewPage = lazyPage(() => import('./pages/client/ClientOverviewPage'))
 const ClientTicketsPage = lazyPage(() => import('./pages/client/ClientTicketsPage'))
@@ -153,7 +152,10 @@ export default function App() {
                       own equipment list, and a customer never holds that privilege. Their access
                       is decided server-side by role (Company Admin), company scope and the
                       ASSET_MANAGEMENT plan feature, which is the only thing that can actually enforce it. */}
-                  <Route path="assets" element={<ByPortal staff={<Navigate to="/admin/assets" replace />} client={<RequireCompanyAdmin><ClientAssetsPage /></RequireCompanyAdmin>} defaultStaff={<Navigate to="/admin/assets" replace />} />} />
+                  {/* The Company Admin's own register: the same pages staff use, scoped to their company. */}
+                  <Route path="assets" element={<ByPortal staff={<Navigate to="/admin/assets" replace />} client={<RequireCompanyAdmin><AssetsPage /></RequireCompanyAdmin>} defaultStaff={<Navigate to="/admin/assets" replace />} />} />
+                  <Route path="assets/groups/:groupId" element={<ByPortal staff={<Navigate to="/admin/assets" replace />} client={<RequireCompanyAdmin><AssetGroupDetailPage /></RequireCompanyAdmin>} defaultStaff={<Navigate to="/admin/assets" replace />} />} />
+                  <Route path="assets/:id" element={<ByPortal staff={<Navigate to="/admin/assets" replace />} client={<RequireCompanyAdmin><AssetDetailPage /></RequireCompanyAdmin>} defaultStaff={<Navigate to="/admin/assets" replace />} />} />
                   <Route path="settings" element={<SettingsPage />} />
                   <Route path="profile" element={<SettingsPage />} />
 

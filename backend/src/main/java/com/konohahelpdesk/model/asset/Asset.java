@@ -146,6 +146,19 @@ public class Asset {
     @Column(name = "warranty_reminder_sent_for")
     private LocalDate warrantyReminderSentFor;
 
+    // ── Who owns it (not who uses it) and who last changed it — V14 ─────────────────────────
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20,
+            columnDefinition = "varchar(20) not null default 'COMPANY'")
+    private AssetOwnership ownership = AssetOwnership.COMPANY;
+
+    @Column(name = "ownership_other", length = 120)
+    private String ownershipOther;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "updated_by_id")
+    private User updatedBy;
+
     @Column(name = "created_at", updatable = false, nullable = false)
     private LocalDateTime createdAt;
 
@@ -206,6 +219,12 @@ public class Asset {
     // ── Accessors ────────────────────────────────────────────────────────────────────────────
 
     public Long getId() { return id; }
+    public AssetOwnership getOwnership() { return ownership; }
+    public void setOwnership(AssetOwnership ownership) { this.ownership = ownership; }
+    public String getOwnershipOther() { return ownershipOther; }
+    public void setOwnershipOther(String ownershipOther) { this.ownershipOther = ownershipOther; }
+    public User getUpdatedBy() { return updatedBy; }
+    public void setUpdatedBy(User updatedBy) { this.updatedBy = updatedBy; }
 
     public Company getCompany() { return company; }
     public void setCompany(Company company) { this.company = company; }

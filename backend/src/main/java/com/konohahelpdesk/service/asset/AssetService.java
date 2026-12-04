@@ -17,6 +17,7 @@ import com.konohahelpdesk.model.user.Roles;
 import com.konohahelpdesk.model.user.User;
 import com.konohahelpdesk.model.user.UserStatus;
 import com.konohahelpdesk.model.asset.AssetGroup;
+import com.konohahelpdesk.model.asset.AssetOwnership;
 import com.konohahelpdesk.repository.asset.AssetGroupRepository;
 import com.konohahelpdesk.repository.asset.AssetRepository;
 import com.konohahelpdesk.repository.contract.ServiceContractRepository;
@@ -24,9 +25,11 @@ import com.konohahelpdesk.repository.company.CompanyRepository;
 import com.konohahelpdesk.repository.user.UserRepository;
 import com.konohahelpdesk.security.AuditLogger;
 import com.konohahelpdesk.service.company.CompanyScope;
+import com.konohahelpdesk.service.settings.SystemSettingsService;
 import com.konohahelpdesk.service.subscription.CompanySubscriptionService;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,11 +65,14 @@ public class AssetService {
     private final CompanySubscriptionService subscriptions;
     private final AuditLogger audit;
     private final AppProperties.Assets cfg;
+    private final SystemSettingsService settings;
 
     public AssetService(AssetRepository assets, AssetGroupRepository groups, ServiceContractRepository contracts,
                         CompanyRepository companies, UserRepository users,
                         CompanyScope scope, CompanySubscriptionService subscriptions,
-                        AuditLogger audit, AppProperties props) {
+                        AuditLogger audit, AppProperties props,
+                        SystemSettingsService settings) {
+        this.settings = settings;
         this.assets = assets;
         this.groups = groups;
         this.contracts = contracts;
@@ -170,11 +176,12 @@ public class AssetService {
         };
 
         LocalDate today = LocalDate.now();
+        String vendorName = settings.vendorName();
         return assets.findAll(spec).stream()
             .filter(a -> warrantyState == null || a.warrantyState(today, cfg.getExpiringSoonDays()) == warrantyState)
             .sorted((x, y) -> String.CASE_INSENSITIVE_ORDER.compare(
                 x.getName() == null ? "" : x.getName(), y.getName() == null ? "" : y.getName()))
-            .map(a -> AssetResponse.of(a, today, cfg.getExpiringSoonDays()))
+            .map(a -> AssetResponse.of(a, today, cfg.getExpiringSoonDays(), vendorName))
             .toList();
     }
 
@@ -191,7 +198,7 @@ public class AssetService {
     public AssetResponse create(AssetRequest req, User actor) {
         requireWriteAccess(actor, req.getCompanyId());
         Asset a = new Asset();
-        apply(a, req, null);
+        apply(a, req, null, actor);
         Asset saved = assets.save(a);
         audit.event("ASSET_CREATED", "assetId=" + saved.getId()
             + " companyId=" + saved.getCompany().getId()
@@ -212,7 +219,7 @@ public class AssetService {
             // A contract only ever holds its own company's kit. (The group is re-validated in apply().)
             throw new BusinessRuleException("This asset is listed on a service contract, so it can't move to another company — remove it from the contract first");
         }
-        apply(a, req, id);
+        apply(a, req, id, actor);
         assets.save(a);
         audit.event("ASSET_UPDATED", "assetId=" + id + " companyId=" + req.getCompanyId());
         return respond(load(id));
@@ -249,7 +256,7 @@ public class AssetService {
      * after somebody who now has a login. Same defensive shape as
      * {@code ContractService.apply()} zeroing the schedule fields on a ticket-based contract.
      */
-    private void apply(Asset a, AssetRequest req, Long existingId) {
+    private void apply(Asset a, AssetRequest req, Long existingId, User actor) {
         Company company = companies.findById(req.getCompanyId())
             .orElseThrow(() -> new ResourceNotFoundException("Company not found: " + req.getCompanyId()));
 
@@ -290,7 +297,25 @@ public class AssetService {
         a.setWarrantyEnd(req.getWarrantyEnd());
         a.setNotes(blankToNull(req.getNotes()));
 
-        applyReminder(a, req);
+        applyOwnership(a, req);
+        a.setUpdatedBy(actor);
+
+        // Warranty reminders go to the support team, so only staff set them; a Company Admin's
+        // save keeps whatever the team configured.
+        if (!isCustomer(actor)) applyReminder(a, req);
+    }
+
+    private void applyOwnership(Asset a, AssetRequest req) {
+        AssetOwnership o = req.getOwnership() == null
+            ? AssetOwnership.COMPANY : req.getOwnership();
+        a.setOwnership(o);
+        if (o == AssetOwnership.OTHER) {
+            String other = blankToNull(req.getOwnershipOther());
+            if (other == null) throw new BusinessRuleException("Enter who owns this asset");
+            a.setOwnershipOther(other);
+        } else {
+            a.setOwnershipOther(null);
+        }
     }
 
     private void applyAssignment(Asset a, AssetRequest req, Long companyId) {
@@ -376,7 +401,7 @@ public class AssetService {
 
         if (companyId != null) {
             if (visible != null && !visible.contains(companyId)) {
-                throw new org.springframework.security.access.AccessDeniedException("You do not have access to that company");
+                throw new AccessDeniedException("You do not have access to that company");
             }
             requireFeatureIfCustomer(actor, companyId);
             return List.of(companyId);
@@ -395,21 +420,24 @@ public class AssetService {
     }
 
     /**
-     * Writes are staff-only. The controller already gates the role/privilege side; this adds the
-     * company scoping, so an engineer assigned to two customers can't register kit for a third.
+     * Who may write: staff in their company scope, and a Company Admin for their OWN company only,
+     * when its plan includes Asset Management. A member (CUSTOMER) never. The controller gates the
+     * role/privilege side; this adds the company scoping, so an engineer assigned to two customers
+     * can't register kit for a third and a Company Admin can't touch another company's register.
      */
     void requireWriteAccess(User actor, Long companyId) {
         if (companyId == null) throw new BusinessRuleException("Company is required");
-        if (isCustomer(actor)) {
-            throw new org.springframework.security.access.AccessDeniedException("Assets are maintained by your support team");
+        if (isCustomer(actor) && actor.getRole() != Roles.CUSTOMER_ADMIN) {
+            throw new AccessDeniedException("Equipment is maintained by your Company Admin");
         }
         scope.requireAccess(actor, companyId);
+        requireFeatureIfCustomer(actor, companyId);
     }
 
     /** The equipment register is for the Company Admin; a company member (CUSTOMER) gets a 403. */
     private static void refuseMember(User actor) {
-        if (actor.getRole() == com.konohahelpdesk.model.user.Roles.CUSTOMER) {
-            throw new org.springframework.security.access.AccessDeniedException("Equipment is available to your Company Admin");
+        if (actor.getRole() == Roles.CUSTOMER) {
+            throw new AccessDeniedException("Equipment is available to your Company Admin");
         }
     }
 
@@ -442,7 +470,7 @@ public class AssetService {
     }
 
     private AssetResponse respond(Asset a) {
-        return AssetResponse.of(a, LocalDate.now(), cfg.getExpiringSoonDays());
+        return AssetResponse.of(a, LocalDate.now(), cfg.getExpiringSoonDays(), settings.vendorName());
     }
 
     private static long num(Object o) {

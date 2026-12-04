@@ -1,6 +1,7 @@
 package com.konohahelpdesk.dto.asset;
 
 import com.konohahelpdesk.model.asset.AssetAssignment;
+import com.konohahelpdesk.model.asset.AssetOwnership;
 import com.konohahelpdesk.model.asset.AssetStatus;
 import com.konohahelpdesk.model.asset.AssetType;
 import jakarta.validation.constraints.Email;
@@ -69,6 +70,17 @@ public class AssetRequest {
     private LocalDate warrantyEnd;
 
     private String notes;
+
+    /** Who owns the device. OTHER needs {@link #ownershipOther}. */
+    private AssetOwnership ownership = AssetOwnership.COMPANY;
+
+    @Size(max = 120, message = "Owner name can be at most 120 characters")
+    private String ownershipOther;
+
+    public AssetOwnership getOwnership() { return ownership; }
+    public void setOwnership(AssetOwnership ownership) { this.ownership = ownership; }
+    public String getOwnershipOther() { return ownershipOther; }
+    public void setOwnershipOther(String ownershipOther) { this.ownershipOther = ownershipOther; }
 
     private boolean warrantyReminderEnabled = false;
 

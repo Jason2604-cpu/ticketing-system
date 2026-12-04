@@ -12,9 +12,10 @@ import { useToast } from '../../components/ui/useToast'
 import { useConfirm } from '../../components/ui/useConfirm'
 import { assetsApi } from '../../api/assets'
 import { errorMessage } from '../../lib/api'
-import { formatDateOnly } from '../../lib/format'
+import { formatDateOnly, timeAgo } from '../../lib/format'
 import { STATUS_TONE, WARRANTY_TONE, warrantyPhrase } from './assetMeta'
 import { AssetFormModal } from './AssetFormModal'
+import { useAssetPaths } from './assetPaths'
 
 /**
  * One asset.
@@ -27,6 +28,7 @@ export default function AssetDetailPage() {
   const { id } = useParams()
   const assetId = Number(id)
   const navigate = useNavigate()
+  const paths = useAssetPaths()
   const qc = useQueryClient()
   const toast = useToast()
   const confirm = useConfirm()
@@ -46,7 +48,7 @@ export default function AssetDetailPage() {
       void qc.invalidateQueries({ queryKey: ['assets'] })
       toast('Asset deleted')
       // Back to the company's register, not the picker — that's where you were.
-      navigate(a ? `/admin/assets/company/${a.companyId}` : '/admin/assets')
+      navigate(a ? paths.register(a.companyId) : (paths.client ? '/assets' : '/admin/assets'))
     },
     onError: (e) => toast(errorMessage(e), 'error'),
   })
@@ -79,8 +81,8 @@ export default function AssetDetailPage() {
         }
       />
       <Page>
-        <Link to={`/admin/assets/company/${a.companyId}`} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:underline">
-          <ArrowLeft size={15} /> {a.companyName} assets
+        <Link to={paths.register(a.companyId)} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:underline">
+          <ArrowLeft size={15} /> {paths.client ? 'Our equipment' : `${a.companyName} assets`}
         </Link>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -96,11 +98,21 @@ export default function AssetDetailPage() {
                 </Row>
                 <Row label="Asset group">
                   {a.groupId
-                    ? <Link to={`/admin/assets/groups/${a.groupId}`} className="text-brand-700 hover:underline">{a.groupName}</Link>
+                    ? <Link to={paths.group(a.groupId)} className="text-brand-700 hover:underline">{a.groupName}</Link>
                     : <Dash />}
                 </Row>
                 <Row label="Status"><GenericBadge tone={STATUS_TONE[a.status]}>{a.statusLabel}</GenericBadge></Row>
+                <Row label="Owned by">{a.ownershipLabel}</Row>
                 <Row label="Purchased">{formatDateOnly(a.purchaseDate)}</Row>
+                <Row label="Last edited">
+                  {a.lastEditedBy ? (
+                    <span>
+                      {a.lastEditedBy}
+                      {!paths.client && a.lastEditedByCustomer && <span className="text-muted"> (customer)</span>}
+                      <span className="block text-xs text-muted">{timeAgo(a.updatedAt)}</span>
+                    </span>
+                  ) : <span className="text-muted">{timeAgo(a.updatedAt)}</span>}
+                </Row>
               </CardBody>
             </Card>
 

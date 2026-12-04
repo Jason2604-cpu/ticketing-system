@@ -16,7 +16,7 @@ export function AssetTable({ rows, onOpen, showGroup = true }: {
     <Table>
       <thead className="bg-gray-50/60">
         <tr>
-          <Th>Asset</Th><Th>Type</Th>{showGroup && <Th>Group</Th>}<Th>Serial / location</Th><Th>Used by</Th><Th>Warranty</Th><Th>Status</Th>
+          <Th>Asset</Th><Th>Type</Th>{showGroup && <Th>Group</Th>}<Th>Serial / location</Th><Th>Used by</Th><Th>Owned by</Th><Th>Warranty</Th><Th>Status</Th>
         </tr>
       </thead>
       <tbody>
@@ -60,6 +60,7 @@ function AssetRow({ a, onOpen, showGroup }: { a: Asset; onOpen: () => void; show
         </span>
         {a.assignedTo === 'GUEST' && <p className="text-xs text-muted">Not a portal user</p>}
       </Td>
+      <Td><span className="whitespace-nowrap text-sm">{a.ownershipLabel}</span></Td>
       <Td>
         <GenericBadge tone={WARRANTY_TONE[a.warrantyState]}>{a.warrantyStateLabel}</GenericBadge>
         {a.warrantyEnd && (

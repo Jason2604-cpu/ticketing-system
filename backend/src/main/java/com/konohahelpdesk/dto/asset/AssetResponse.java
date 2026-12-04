@@ -2,6 +2,7 @@ package com.konohahelpdesk.dto.asset;
 
 import com.konohahelpdesk.model.asset.Asset;
 import com.konohahelpdesk.model.asset.AssetAssignment;
+import com.konohahelpdesk.model.asset.AssetOwnership;
 import com.konohahelpdesk.model.asset.AssetStatus;
 import com.konohahelpdesk.model.asset.AssetType;
 import com.konohahelpdesk.model.asset.WarrantyState;
@@ -75,8 +76,29 @@ public class AssetResponse {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    public static AssetResponse of(Asset a, LocalDate today, int expiringSoonDays) {
+    private AssetOwnership ownership;
+    private String ownershipOther;
+    /** "Owned by" as shown: the company's name, the vendor's name (Administrator settings), or the free text. */
+    private String ownershipLabel;
+    /** Who last created or edited it (null for assets changed before V14). */
+    private String lastEditedBy;
+    private boolean lastEditedByCustomer;
+
+    /** @param vendorName the provider's name from the Administrator settings, for VENDOR-owned assets */
+    public static AssetResponse of(Asset a, LocalDate today, int expiringSoonDays, String vendorName) {
         AssetResponse r = new AssetResponse();
+        r.ownership = a.getOwnership();
+        r.ownershipOther = a.getOwnershipOther();
+        r.ownershipLabel = switch (a.getOwnership() == null ? AssetOwnership.COMPANY : a.getOwnership()) {
+            case COMPANY -> a.getCompany().getName();
+            case VENDOR -> vendorName == null || vendorName.isBlank() ? "Vendor" : vendorName;
+            case OTHER -> a.getOwnershipOther() == null ? "Other" : a.getOwnershipOther();
+        };
+        User editor = a.getUpdatedBy();
+        if (editor != null) {
+            r.lastEditedBy = (editor.getFirstName() + " " + editor.getLastName()).trim();
+            r.lastEditedByCustomer = editor.getRole() != null && editor.getRole().isCustomerSide();
+        }
         r.id = a.getId();
         r.companyId = a.getCompany().getId();
         r.companyName = a.getCompany().getName();
@@ -159,4 +181,9 @@ public class AssetResponse {
     public Integer getWarrantyReminderDays() { return warrantyReminderDays; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public AssetOwnership getOwnership() { return ownership; }
+    public String getOwnershipOther() { return ownershipOther; }
+    public String getOwnershipLabel() { return ownershipLabel; }
+    public String getLastEditedBy() { return lastEditedBy; }
+    public boolean isLastEditedByCustomer() { return lastEditedByCustomer; }
 }

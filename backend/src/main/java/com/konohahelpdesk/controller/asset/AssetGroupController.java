@@ -21,7 +21,7 @@ import java.util.List;
 public class AssetGroupController {
 
     private static final String CAN_WRITE =
-        "hasAnyRole('ADMIN','ENGINEER') or hasAuthority('PRIV_MANAGE_ASSETS')";
+        "hasAnyRole('ADMIN','ENGINEER','CUSTOMER_ADMIN') or hasAuthority('PRIV_MANAGE_ASSETS')";
 
     private final AssetGroupService groups;
     private final CurrentUser currentUser;

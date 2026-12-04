@@ -19,6 +19,7 @@ import { AssetGroupFormModal } from './AssetGroupFormModal'
 import { AssetFilterBar } from './AssetFilterBar'
 import { AssetFormModal } from './AssetFormModal'
 import { NO_GROUP, useAssetFilters } from './assetFilters'
+import { useAssetPaths } from './assetPaths'
 
 /**
  * One company's asset register.
@@ -29,10 +30,15 @@ import { NO_GROUP, useAssetFilters } from './assetFilters'
  *
  * Filtering runs server-side, one query per change, so the page never shows a filtered view of a
  * truncated list.
+ *
+ * A Company Admin gets the same page at /assets for their own company only: the company comes
+ * from their account, never the URL, and the server re-checks it (and the plan's Asset Management
+ * feature) on every call.
  */
 export default function AssetsPage() {
   const { companyId: raw } = useParams()
-  const companyId = Number(raw)
+  const paths = useAssetPaths()
+  const companyId = paths.client ? (paths.ownCompanyId ?? NaN) : Number(raw)
   const navigate = useNavigate()
   // The tab lives in the URL so "back" from a group's page lands on the groups list again.
   const [params, setParams] = useSearchParams()
@@ -46,8 +52,8 @@ export default function AssetsPage() {
   // The company's name comes from the asset-module's own company list rather than the companies
   // API: that endpoint is scoped by exactly the rule this page already obeys, so it needs no
   // second permission surface and no extra round trip for someone who arrived from the picker.
-  const companies = useQuery({ queryKey: ['assets', 'companies'], queryFn: assetsApi.companies })
-  const company = companies.data?.find((c) => c.companyId === companyId)
+  const companies = useQuery({ queryKey: ['assets', 'companies'], queryFn: assetsApi.companies, enabled: !paths.client })
+  const companyName = paths.client ? paths.ownCompanyName : companies.data?.find((c) => c.companyId === companyId)?.companyName
 
   const groups = useQuery({
     queryKey: ['asset-groups', companyId],
@@ -92,17 +98,19 @@ export default function AssetsPage() {
   return (
     <>
       <Topbar
-        title={company?.companyName ?? 'Assets'}
-        subtitle="Equipment, warranties and coverage"
+        title={paths.client ? 'Our Equipment' : (companyName ?? 'Assets')}
+        subtitle={paths.client ? 'Your devices, warranties and who owns them' : 'Equipment, warranties and coverage'}
         search={false}
         newTicket={false}
         actions={
           <div className="flex gap-2">
-            <Link to="/admin/assets">
-              <Button variant="secondary"><ArrowLeft size={16} /> All companies</Button>
-            </Link>
-            {/* No privilege check here: the route guard already limits this page to ADMIN,
-                ENGINEER or MANAGE_ASSETS, which is exactly who the API lets write. */}
+            {!paths.client && (
+              <Link to="/admin/assets">
+                <Button variant="secondary"><ArrowLeft size={16} /> All companies</Button>
+              </Link>
+            )}
+            {/* No privilege check here: the route guards already limit this page to ADMIN,
+                ENGINEER, MANAGE_ASSETS or a Company Admin, which is exactly who the API lets write. */}
             {tab === 'assets'
               ? <Button onClick={() => setCreating(true)}><Plus size={16} /> Add asset</Button>
               : <Button onClick={() => setCreatingGroup(true)}><Plus size={16} /> New group</Button>}
@@ -135,7 +143,7 @@ export default function AssetsPage() {
             loading={groups.isLoading}
             error={groups.isError ? errorMessage(groups.error) : null}
             onNew={() => setCreatingGroup(true)}
-            onOpen={(g) => navigate(`/admin/assets/groups/${g.id}`)}
+            onOpen={(g) => navigate(paths.group(g.id))}
           />
         ) : (<>
         <AssetFilterBar filters={filters} set={set} clearAll={clearAll} active={active} chips={chips} groups={groups.data} />
@@ -151,7 +159,9 @@ export default function AssetsPage() {
               title={active ? 'No assets match those filters' : 'No assets registered yet'}
               hint={active
                 ? 'Try clearing a filter — the chips above show what is currently applied.'
-                : "This company's equipment register is empty. Once it's filled in, every ticket and contract can point at the actual device."}
+                : paths.client
+                  ? 'Add your devices here so your support team can see exactly what they are looking after.'
+                  : "This company's equipment register is empty. Once it's filled in, every ticket and contract can point at the actual device."}
               action={active
                 ? <Button variant="secondary" onClick={clearAll}>Clear filters</Button>
                 : <Button onClick={() => setCreating(true)}><Plus size={16} /> Add the first asset</Button>}
@@ -163,7 +173,7 @@ export default function AssetsPage() {
               {rows.length} asset{rows.length === 1 ? '' : 's'}{active && ' matching'}
             </p>
             <Card className="overflow-hidden">
-              <AssetTable rows={rows} onOpen={(a) => navigate(`/admin/assets/${a.id}`)} />
+              <AssetTable rows={rows} onOpen={(a) => navigate(paths.asset(a.id))} />
             </Card>
           </>
         )}
@@ -174,9 +184,9 @@ export default function AssetsPage() {
         <AssetGroupFormModal
           group={null}
           companyId={companyId}
-          companyName={company?.companyName}
+          companyName={companyName}
           onClose={() => setCreatingGroup(false)}
-          onSaved={(saved) => { setCreatingGroup(false); if (saved) navigate(`/admin/assets/groups/${saved.id}`) }}
+          onSaved={(saved) => { setCreatingGroup(false); if (saved) navigate(paths.group(saved.id)) }}
         />
       )}
 
@@ -184,9 +194,9 @@ export default function AssetsPage() {
         <AssetFormModal
           asset={null}
           companyId={companyId}
-          companyName={company?.companyName}
+          companyName={companyName}
           onClose={() => setCreating(false)}
-          onSaved={(saved) => { setCreating(false); navigate(`/admin/assets/${saved.id}`) }}
+          onSaved={(saved) => { setCreating(false); navigate(paths.asset(saved.id)) }}
         />
       )}
     </>
