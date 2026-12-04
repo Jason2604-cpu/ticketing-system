@@ -767,6 +767,8 @@ public class TicketService {
         c.setInternal(isStaff(actor) && req.isInternal());
         if (req.getReplyToId() != null) c.setReplyTo(replyTarget(actor, t, c, req.getReplyToId()));
         comments.save(c);
+        // Never the text: the company's log shows that an internal note was added, not what it says.
+        audit.event("TICKET_COMMENT_ADDED", "#" + id + " · " + (c.isInternal() ? "internal note" : "reply"));
 
         // First public reply from staff counts as the SLA "first response".
         if (isStaff(actor) && !c.isInternal() && t.getFirstResponseAt() == null) {

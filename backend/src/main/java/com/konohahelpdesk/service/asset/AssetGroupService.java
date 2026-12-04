@@ -80,7 +80,7 @@ public class AssetGroupService {
         }
         apply(g, req, id);
         groups.save(g);
-        audit.event("ASSET_GROUP_UPDATED", "groupId=" + id);
+        audit.event("ASSET_GROUP_UPDATED", "groupId=" + id + " companyId=" + req.getCompanyId());
         return AssetGroupResponse.of(load(id));
     }
 

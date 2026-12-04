@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface TicketRepository extends JpaRepository<Ticket, Long>, JpaSpecificationExecutor<Ticket> {
@@ -103,4 +104,8 @@ public interface TicketRepository extends JpaRepository<Ticket, Long>, JpaSpecif
         order by t.resolvedAt asc
         """)
     List<Long> findResolvedBefore(@Param("cutoff") LocalDateTime cutoff, Pageable page);
+
+    /** Just the company of a ticket, for tagging audit events. */
+    @Query("select t.company.id from Ticket t where t.id = :id")
+    Optional<Long> findCompanyIdById(@Param("id") Long id);
 }

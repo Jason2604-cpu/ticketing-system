@@ -18,7 +18,8 @@ import java.time.LocalDateTime;
 @Table(name = "audit_events", indexes = {
     @Index(name = "idx_audit_created", columnList = "created_at"),
     @Index(name = "ix_audit_action_created", columnList = "action, created_at"),
-    @Index(name = "ix_audit_actor_created", columnList = "actor_id, created_at")
+    @Index(name = "ix_audit_actor_created", columnList = "actor_id, created_at"),
+    @Index(name = "ix_audit_company_created", columnList = "company_id, created_at")
 })
 public class AuditEvent {
 
@@ -57,6 +58,10 @@ public class AuditEvent {
     @Column(name = "ip_address", length = 45)
     private String ipAddress;
 
+    /** The customer company the event concerns, for the Company Admin's log; null when none. */
+    @Column(name = "company_id")
+    private Long companyId;
+
     @Column(name = "created_at", updatable = false, nullable = false)
     private LocalDateTime createdAt;
 
@@ -84,4 +89,7 @@ public class AuditEvent {
     public void setIpAddress(String ipAddress) { this.ipAddress = ipAddress; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public Long getCompanyId() { return companyId; }
+    public void setCompanyId(Long companyId) { this.companyId = companyId; }
 }

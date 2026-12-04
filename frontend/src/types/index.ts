@@ -611,6 +611,34 @@ export interface VisitRequest {
 // ── Audit trail ─────────────────────────────────────────────────────────────
 export type AuditLevel = 'INFO' | 'WARN'
 
+/** The Company Admin's audit log (Enterprise plans). */
+export type CompanyAuditCategory = 'TICKETS' | 'TEAM' | 'ASSETS' | 'AUTOMATION' | 'SECURITY'
+
+export interface CompanyAuditEvent {
+  id: number
+  action: string
+  category: CompanyAuditCategory
+  level: AuditLevel
+  actorName?: string | null
+  /** Only for the company's own users. */
+  actorEmail?: string | null
+  actorType: 'SUPPORT' | 'COMPANY_ADMIN' | 'MEMBER' | 'SYSTEM' | 'UNKNOWN'
+  details?: string | null
+  /** Only for the company's own users and sign-in attempts on them; never the support team's. */
+  ipAddress?: string | null
+  createdAt: string
+}
+
+export interface CompanyAuditPage {
+  events: CompanyAuditEvent[]
+  totalElements: number
+  totalPages: number
+  page: number
+  size: number
+  /** The log starts when the company was created. */
+  since?: string | null
+}
+
 export interface AuditEvent {
   id: number
   action: string

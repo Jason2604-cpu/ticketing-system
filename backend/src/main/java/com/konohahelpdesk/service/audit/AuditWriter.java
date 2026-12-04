@@ -39,9 +39,11 @@ public class AuditWriter {
     private static final Logger log = LoggerFactory.getLogger(AuditWriter.class);
 
     private final AuditEventRepository repository;
+    private final AuditCompanyResolver companies;
 
-    public AuditWriter(AuditEventRepository repository) {
+    public AuditWriter(AuditEventRepository repository, AuditCompanyResolver companies) {
         this.repository = repository;
+        this.companies = companies;
     }
 
     @Transactional(propagation = Propagation.REQUIRED)
@@ -89,9 +91,20 @@ public class AuditWriter {
             } else {
                 e.setActorName("System");
             }
+            e.setCompanyId(companyFor(action, details, actor, attemptedEmail));
             repository.save(e);
         } catch (RuntimeException ex) {
             log.error("Could not persist audit event {}: {}", action, ex.getMessage());
+        }
+    }
+
+    /** Tagging is best effort: a lookup failing must not lose the event itself. */
+    private Long companyFor(String action, String details, User actor, String attemptedEmail) {
+        try {
+            return companies.resolve(action, details, actor, attemptedEmail);
+        } catch (RuntimeException ex) {
+            log.warn("Could not tag audit event {} with a company: {}", action, ex.getMessage());
+            return null;
         }
     }
 

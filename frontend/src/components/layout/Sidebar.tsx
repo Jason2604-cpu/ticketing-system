@@ -44,6 +44,7 @@ export function Sidebar() {
   const hasAssets = useFeature('ASSET_MANAGEMENT')
   const hasKb = useFeature('KNOWLEDGE_BASE')
   const hasAutomation = useFeature('AUTOMATION_RULES')
+  const hasAuditLogs = useFeature('AUDIT_LOGS')
 
   // Counts only — this used to fetch the entire ticket list (up to 500 full summary rows, each
   // carrying SLA state and a comment count) every 15 seconds on every page, to render two badges.
@@ -182,6 +183,7 @@ export function Sidebar() {
               {user?.role === 'CUSTOMER_ADMIN' && hasReporting && <NavLink to="/reports" title={collapsed ? 'Reports' : undefined} className={navItem}><BarChart3 size={18} /> <L collapsed={collapsed}>Reports</L></NavLink>}
               {/* Company Admins only, and only when the plan carries it — the page and API check again. */}
               {user?.role === 'CUSTOMER_ADMIN' && hasAutomation && <NavLink to="/automation" title={collapsed ? 'Automation' : undefined} className={navItem}><Zap size={18} /> <L collapsed={collapsed}>Automation</L></NavLink>}
+              {user?.role === 'CUSTOMER_ADMIN' && hasAuditLogs && <NavLink to="/activity" title={collapsed ? 'Activity Log' : undefined} className={navItem}><ScrollText size={18} /> <L collapsed={collapsed}>Activity Log</L></NavLink>}
               <NavLink to="/settings" title={collapsed ? 'Settings' : undefined} className={navItem}><Settings size={18} /> <L collapsed={collapsed}>Settings</L></NavLink>
             </div>
             {!collapsed && user?.role === 'CUSTOMER_ADMIN' && seats && (

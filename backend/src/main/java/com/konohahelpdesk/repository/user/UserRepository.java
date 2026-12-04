@@ -15,6 +15,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     // Find by email (case-insensitive) but ONLY if not soft deleted
     Optional<User> findByEmailIgnoreCaseAndStatusNot(String email, UserStatus status);
 
+    /** Any account with this address, deleted ones included (newest first): audit tagging only. */
+    Optional<User> findFirstByEmailIgnoreCaseOrderByIdDesc(String email);
+
     // ── Single lookups ───────────────────────────────────────────
     // Find by ID only if not deleted — used for profile/edit pages
     Optional<User> findByIdAndStatusNot(Long id, UserStatus status);
@@ -35,6 +38,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     // All engineers under a company that are not deleted
     List<User> findByCompanyIdAndStatusNot(Long companyId, UserStatus status);
+
+    /** Every account of a company, deleted ones included (the company audit log's own addresses). */
+    List<User> findByCompanyId(Long companyId);
 
     /** e.g. a company's ACTIVE Customer Admins — who the monthly automation summary is addressed to. */
     List<User> findByCompanyIdAndRoleAndStatus(Long companyId, Roles role, UserStatus status);

@@ -55,6 +55,7 @@ const AssetCompaniesPage = lazyPage(() => import('./pages/assets/AssetCompaniesP
 const AssetsPage = lazyPage(() => import('./pages/assets/AssetsPage'))
 const AssetDetailPage = lazyPage(() => import('./pages/assets/AssetDetailPage'))
 const AssetGroupDetailPage = lazyPage(() => import('./pages/assets/AssetGroupDetailPage'))
+const ActivityLogPage = lazyPage(() => import('./pages/client/ActivityLogPage'))
 const ContractDetailPage = lazyPage(() => import('./pages/contracts/ContractDetailPage'))
 const ClientOverviewPage = lazyPage(() => import('./pages/client/ClientOverviewPage'))
 const ClientTicketsPage = lazyPage(() => import('./pages/client/ClientTicketsPage'))
@@ -156,6 +157,7 @@ export default function App() {
                   <Route path="assets" element={<ByPortal staff={<Navigate to="/admin/assets" replace />} client={<RequireCompanyAdmin><AssetsPage /></RequireCompanyAdmin>} defaultStaff={<Navigate to="/admin/assets" replace />} />} />
                   <Route path="assets/groups/:groupId" element={<ByPortal staff={<Navigate to="/admin/assets" replace />} client={<RequireCompanyAdmin><AssetGroupDetailPage /></RequireCompanyAdmin>} defaultStaff={<Navigate to="/admin/assets" replace />} />} />
                   <Route path="assets/:id" element={<ByPortal staff={<Navigate to="/admin/assets" replace />} client={<RequireCompanyAdmin><AssetDetailPage /></RequireCompanyAdmin>} defaultStaff={<Navigate to="/admin/assets" replace />} />} />
+                  <Route path="activity" element={<ByPortal staff={<Navigate to="/admin/audit" replace />} client={<RequireCompanyAdmin><ActivityLogPage /></RequireCompanyAdmin>} />} />
                   <Route path="settings" element={<SettingsPage />} />
                   <Route path="profile" element={<SettingsPage />} />
 
