@@ -10,6 +10,7 @@ import { Checkbox, Field, Input, Textarea } from '../../components/ui/Input'
 import { PlanStatusBadge } from '../../components/ui/Badge'
 import { Alert, EmptyState } from '../../components/ui/Misc'
 import { useToast } from '../../components/ui/useToast'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { plansApi, featuresApi, subscriptionAdminApi } from '../../api/plans'
 import { errorMessage } from '../../lib/api'
 import { minutesToHuman } from '../../lib/format'
@@ -20,6 +21,7 @@ const empty = (sla: PlanRequest['sla']): PlanRequest => ({ planName: '', descrip
 export default function PlansPage() {
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const [editing, setEditing] = useState<Plan | 'new' | null>(null)
 
   const plans = useQuery({ queryKey: ['plans', 'all'], queryFn: () => plansApi.list(true) })
@@ -39,7 +41,7 @@ export default function PlansPage() {
                 <div className="flex gap-1">
                   <button className="rounded-md p-1.5 text-muted hover:bg-gray-100 hover:text-ink" onClick={() => setEditing(p)} aria-label="Edit"><Pencil size={15} /></button>
                   <button className="rounded-md p-1.5 text-muted hover:bg-gray-100 hover:text-ink" onClick={() => toggle.mutate(p)} aria-label="Toggle"><Power size={15} /></button>
-                  <button className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600" onClick={() => confirm(`Delete plan "${p.planName}"?`) && remove.mutate(p)} aria-label="Delete"><Trash2 size={15} /></button>
+                  <button className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600" onClick={() => void confirm({ title: 'Delete plan', message: `Delete plan "${p.planName}"?`, confirmLabel: 'Delete', tone: 'danger' }).then((ok) => ok && remove.mutate(p))} aria-label="Delete"><Trash2 size={15} /></button>
                 </div>
               } />
               <CardBody className="flex-1 space-y-4 text-sm">

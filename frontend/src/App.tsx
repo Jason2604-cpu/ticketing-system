@@ -6,6 +6,7 @@ import { useAuth } from './auth/useAuth'
 import { RedirectIfAuthed, RequireAuth, RequireRole, RequireRoleOrPrivilege } from './auth/guards'
 import { KbGate } from './pages/kb/KbGate'
 import { ToastProvider } from './components/ui/Toast'
+import { ConfirmProvider } from './components/ui/ConfirmDialog'
 import { UiPrefsProvider } from './theme/UiPrefsProvider'
 import { AppShell } from './components/layout/AppShell'
 import LoginPage from './pages/auth/LoginPage'
@@ -102,11 +103,18 @@ function ByPortal({ staff, client, defaultStaff }: { staff: React.ReactNode; cli
   return <>{client}</>
 }
 
+/** Customer screens for the Company Admin only; a company member is sent to their overview. */
+function RequireCompanyAdmin({ children }: { children: React.ReactNode }) {
+  const { hasRole } = useAuth()
+  return hasRole('CUSTOMER_ADMIN') ? <>{children}</> : <Navigate to="/" replace />
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <UiPrefsProvider>
         <ToastProvider>
+        <ConfirmProvider>
         <BrowserRouter>
           <AuthProvider>
             <Routes>
@@ -134,14 +142,18 @@ export default function App() {
                   <Route element={<RequireRole roles={['ADMIN', 'ENGINEER', 'CUSTOMER_ADMIN']} />}>
                     <Route path="automation" element={<AutomationPage />} />
                   </Route>
-                  {/* Customers get their own company-scoped report, gated on the REPORTING feature. */}
-                  <Route path="analytics" element={<ByPortal staff={<AnalyticsPage />} client={<ClientReportsPage />} />} />
-                  <Route path="reports" element={<ByPortal staff={<AnalyticsPage />} client={<ClientReportsPage />} />} />
+                  {/* Reports and equipment: staff, or the Company Admin (company-scoped, gated on the
+                      REPORTING / ASSET_MANAGEMENT plan features). A company member gets neither — the API
+                      refuses them too. Customers have one reports address: /analytics redirects to /reports. */}
+                  <Route element={<RequireRole roles={['ADMIN', 'ENGINEER', 'CUSTOMER_ADMIN']} />}>
+                    <Route path="analytics" element={<ByPortal staff={<AnalyticsPage />} client={<Navigate to="/reports" replace />} />} />
+                    <Route path="reports" element={<ByPortal staff={<AnalyticsPage />} client={<ClientReportsPage />} />} />
+                  </Route>
                   {/* Sits OUTSIDE the MANAGE_ASSETS guard on purpose: this is the customer's
                       own equipment list, and a customer never holds that privilege. Their access
-                      is decided server-side by company scope plus the ASSET_MANAGEMENT plan
-                      feature, which is the only thing that can actually enforce it. */}
-                  <Route path="assets" element={<ByPortal staff={<Navigate to="/admin/assets" replace />} client={<ClientAssetsPage />} defaultStaff={<Navigate to="/admin/assets" replace />} />} />
+                      is decided server-side by role (Company Admin), company scope and the
+                      ASSET_MANAGEMENT plan feature, which is the only thing that can actually enforce it. */}
+                  <Route path="assets" element={<ByPortal staff={<Navigate to="/admin/assets" replace />} client={<RequireCompanyAdmin><ClientAssetsPage /></RequireCompanyAdmin>} defaultStaff={<Navigate to="/admin/assets" replace />} />} />
                   <Route path="settings" element={<SettingsPage />} />
                   <Route path="profile" element={<SettingsPage />} />
 
@@ -221,6 +233,7 @@ export default function App() {
             </Routes>
           </AuthProvider>
         </BrowserRouter>
+        </ConfirmProvider>
         </ToastProvider>
       </UiPrefsProvider>
     </QueryClientProvider>

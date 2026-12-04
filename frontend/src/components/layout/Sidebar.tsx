@@ -128,6 +128,8 @@ export function Sidebar() {
               <NavLink to="/tickets" title={collapsed ? 'All Tickets' : undefined} className={navItem}>{({ isActive }) => <><ListChecks size={18} /> <L collapsed={collapsed}>All Tickets</L> <Count n={openCount} active={isActive} hidden={collapsed} /></>}</NavLink>
               <NavLink to="/analytics" title={collapsed ? 'Analytics' : undefined} className={navItem}><BarChart3 size={18} /> <L collapsed={collapsed}>Analytics</L></NavLink>
               <NavLink to="/automation" title={collapsed ? 'Automation' : undefined} className={navItem}><Zap size={18} /> <L collapsed={collapsed}>Automation</L></NavLink>
+              {/* Engineers keep the asset registers of the companies they support (scoped by the API). */}
+              <NavLink to="/admin/assets" title={collapsed ? 'Assets' : undefined} className={navItem}><HardDrive size={18} /> <L collapsed={collapsed}>Assets</L></NavLink>
               <KbNavLink collapsed={collapsed} navItem={navItem} />
             </div>
             {!collapsed && <div className="mt-6">
@@ -174,10 +176,10 @@ export function Sidebar() {
               <NavLink to="/tickets" title={collapsed ? 'My Tickets' : undefined} className={navItem}>{({ isActive }) => <><ListChecks size={18} /> <L collapsed={collapsed}>My Tickets</L> <Count n={openCount} active={isActive} hidden={collapsed} /></>}</NavLink>
               <NavLink to="/tickets/new" title={collapsed ? 'New Ticket' : undefined} className={navItem}><Plus size={18} /> <L collapsed={collapsed}>New Ticket</L></NavLink>
               {hasKb && <NavLink to="/help" title={collapsed ? 'Help Centre' : undefined} className={navItem}><LifeBuoy size={18} /> <L collapsed={collapsed}>Help Centre</L></NavLink>}
-              {/* Both are paid features — hidden unless the company's plan carries them. The
-                  backend gates them too; this only keeps dead links out of the nav. */}
-              {hasAssets && <NavLink to="/assets" title={collapsed ? 'Our Equipment' : undefined} className={navItem}><HardDrive size={18} /> <L collapsed={collapsed}>Our Equipment</L></NavLink>}
-              {hasReporting && <NavLink to="/reports" title={collapsed ? 'Reports' : undefined} className={navItem}><BarChart3 size={18} /> <L collapsed={collapsed}>Reports</L></NavLink>}
+              {/* Company Admin only, and both are paid features — hidden unless the company's plan
+                  carries them. The backend gates them too; this only keeps dead links out of the nav. */}
+              {user?.role === 'CUSTOMER_ADMIN' && hasAssets && <NavLink to="/assets" title={collapsed ? 'Our Equipment' : undefined} className={navItem}><HardDrive size={18} /> <L collapsed={collapsed}>Our Equipment</L></NavLink>}
+              {user?.role === 'CUSTOMER_ADMIN' && hasReporting && <NavLink to="/reports" title={collapsed ? 'Reports' : undefined} className={navItem}><BarChart3 size={18} /> <L collapsed={collapsed}>Reports</L></NavLink>}
               {/* Company Admins only, and only when the plan carries it — the page and API check again. */}
               {user?.role === 'CUSTOMER_ADMIN' && hasAutomation && <NavLink to="/automation" title={collapsed ? 'Automation' : undefined} className={navItem}><Zap size={18} /> <L collapsed={collapsed}>Automation</L></NavLink>}
               <NavLink to="/settings" title={collapsed ? 'Settings' : undefined} className={navItem}><Settings size={18} /> <L collapsed={collapsed}>Settings</L></NavLink>
@@ -249,7 +251,9 @@ function PrivilegedLinks({ collapsed, navItem, hasPrivilege }: {
   const { user } = useAuth()
   // An Engineer already has Knowledge Base in their main list; a Default employee gets it here.
   const kbHere = hasPrivilege('MANAGE_KNOWLEDGE_BASE') && user?.role !== 'ENGINEER'
-  const any = kbHere || (['MANAGE_CONTRACTS', 'MANAGE_USERS', 'MANAGE_PLANS', 'MANAGE_ROLES', 'MANAGE_TEMPLATES', 'VIEW_AUDIT_LOG', 'MANAGE_ASSETS'] as Privilege[])
+  // Same for Assets: an Engineer already has it in their main list.
+  const assetsHere = hasPrivilege('MANAGE_ASSETS') && user?.role !== 'ENGINEER'
+  const any = kbHere || assetsHere || (['MANAGE_CONTRACTS', 'MANAGE_USERS', 'MANAGE_PLANS', 'MANAGE_ROLES', 'MANAGE_TEMPLATES', 'VIEW_AUDIT_LOG'] as Privilege[])
     .some((p) => hasPrivilege(p))
   if (!any) return null
   return (
@@ -258,7 +262,7 @@ function PrivilegedLinks({ collapsed, navItem, hasPrivilege }: {
       <div className="space-y-1">
         {hasPrivilege('MANAGE_USERS') && <NavLink to="/admin/users" title={collapsed ? 'Users' : undefined} className={navItem}><Users size={18} /> <L collapsed={collapsed}>Users</L></NavLink>}
         {hasPrivilege('MANAGE_CONTRACTS') && <NavLink to="/admin/contracts" title={collapsed ? 'Service Contracts' : undefined} className={navItem}><FileSignature size={18} /> <L collapsed={collapsed}>Service Contracts</L></NavLink>}
-        {hasPrivilege('MANAGE_ASSETS') && <NavLink to="/admin/assets" title={collapsed ? 'Assets' : undefined} className={navItem}><HardDrive size={18} /> <L collapsed={collapsed}>Assets</L></NavLink>}
+        {assetsHere && <NavLink to="/admin/assets" title={collapsed ? 'Assets' : undefined} className={navItem}><HardDrive size={18} /> <L collapsed={collapsed}>Assets</L></NavLink>}
         {hasPrivilege('MANAGE_PLANS') && <NavLink to="/admin/plans" title={collapsed ? 'Subscription Plans' : undefined} className={navItem}><Layers size={18} /> <L collapsed={collapsed}>Subscription Plans</L></NavLink>}
         {hasPrivilege('MANAGE_TEMPLATES') && <NavLink to="/admin/templates" title={collapsed ? 'Templates' : undefined} className={navItem}><FileText size={18} /> <L collapsed={collapsed}>Templates</L></NavLink>}
         {kbHere && <KbNavLink collapsed={collapsed} navItem={navItem} />}

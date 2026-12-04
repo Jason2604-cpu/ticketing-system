@@ -88,6 +88,7 @@ public class AssetService {
      */
     @Transactional(readOnly = true)
     public List<AssetCompanyRow> companiesWithCounts(User actor) {
+        refuseMember(actor);
         List<Company> visible = scope.visibleCompanies(actor);
         if (visible.isEmpty()) return List.of();
 
@@ -182,20 +183,6 @@ public class AssetService {
         Asset a = load(id);
         requireReadAccess(actor, a.getCompany().getId());
         return respond(a);
-    }
-
-    /** For the media access rule in phase 5, and anywhere else that holds only an id. */
-    public boolean canRead(User actor, Long assetId) {
-        return assets.findDetailById(assetId)
-            .map(a -> {
-                try {
-                    requireReadAccess(actor, a.getCompany().getId());
-                    return true;
-                } catch (RuntimeException denied) {
-                    return false;
-                }
-            })
-            .orElse(false);
     }
 
     // ── Write ────────────────────────────────────────────────────────────────
@@ -384,6 +371,7 @@ public class AssetService {
      * look identical in the UI and only one of them is worth telling them about.
      */
     private List<Long> resolveReadScope(User actor, Long companyId) {
+        refuseMember(actor);
         List<Long> visible = scope.visibleCompanyIds(actor);
 
         if (companyId != null) {
@@ -401,6 +389,7 @@ public class AssetService {
     }
 
     void requireReadAccess(User actor, Long companyId) {
+        refuseMember(actor);
         scope.requireAccess(actor, companyId);
         requireFeatureIfCustomer(actor, companyId);
     }
@@ -415,6 +404,13 @@ public class AssetService {
             throw new org.springframework.security.access.AccessDeniedException("Assets are maintained by your support team");
         }
         scope.requireAccess(actor, companyId);
+    }
+
+    /** The equipment register is for the Company Admin; a company member (CUSTOMER) gets a 403. */
+    private static void refuseMember(User actor) {
+        if (actor.getRole() == com.konohahelpdesk.model.user.Roles.CUSTOMER) {
+            throw new org.springframework.security.access.AccessDeniedException("Equipment is available to your Company Admin");
+        }
     }
 
     private void requireFeatureIfCustomer(User actor, Long companyId) {

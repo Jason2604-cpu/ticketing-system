@@ -28,12 +28,4 @@ public enum AssetType {
     }
 
     public String getLabel() { return label; }
-
-    /**
-     * Whether an asset of this type is normally used by one identifiable person. Drives nothing
-     * more than the form's initial {@link AssetAssignment} — a hint to save a click, never a rule.
-     */
-    public boolean usuallyPersonal() {
-        return this == LAPTOP || this == WORKSTATION;
-    }
 }

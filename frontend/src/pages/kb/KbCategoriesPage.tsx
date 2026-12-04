@@ -11,6 +11,7 @@ import { Field, Input } from '../../components/ui/Input'
 import { Alert, EmptyState } from '../../components/ui/Misc'
 import { Table, Td, Th, Tr } from '../../components/ui/Table'
 import { useToast } from '../../components/ui/useToast'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { kbApi } from '../../api/kb'
 import { errorMessage } from '../../lib/api'
 import { cn } from '../../lib/cn'
@@ -22,6 +23,7 @@ import { KB_ICON_NAMES } from './kbIcons'
 export default function KbCategoriesPage() {
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const [editing, setEditing] = useState<KbCategory | 'new' | null>(null)
   const categories = useQuery({ queryKey: ['kb', 'manage', 'categories'], queryFn: kbApi.manageCategories })
   const invalidate = () => void qc.invalidateQueries({ queryKey: ['kb'] })
@@ -75,9 +77,9 @@ export default function KbCategoriesPage() {
                         <Td className="w-24 text-right">
                           <button className="rounded-md p-1.5 text-muted hover:bg-gray-100 hover:text-ink" aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)}><Pencil size={15} /></button>
                           <button className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600" aria-label={`Delete ${c.name}`}
-                            onClick={() => confirm(c.articleCount
+                            onClick={() => void confirm({ title: 'Delete category', message: c.articleCount
                               ? `Delete "${c.name}"? Its ${c.articleCount} article${c.articleCount === 1 ? '' : 's'} become Uncategorised — nothing else changes.`
-                              : `Delete "${c.name}"?`) && remove.mutate(c)}>
+                              : `Delete "${c.name}"?`, confirmLabel: 'Delete', tone: 'danger' }).then((ok) => ok && remove.mutate(c))}>
                             <Trash2 size={15} />
                           </button>
                         </Td>

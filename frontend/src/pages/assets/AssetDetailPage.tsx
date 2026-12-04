@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button'
 import { GenericBadge } from '../../components/ui/Badge'
 import { Alert } from '../../components/ui/Misc'
 import { useToast } from '../../components/ui/useToast'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { assetsApi } from '../../api/assets'
 import { errorMessage } from '../../lib/api'
 import { formatDateOnly } from '../../lib/format'
@@ -28,6 +29,7 @@ export default function AssetDetailPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const [editing, setEditing] = useState(false)
 
   const asset = useQuery({
@@ -69,7 +71,7 @@ export default function AssetDetailPage() {
             <Button
               variant="danger"
               loading={remove.isPending}
-              onClick={() => confirm(`Delete "${a.name}"? If it's referenced by a ticket or a contract this will be refused — set it to Retired instead.`) && remove.mutate()}
+              onClick={() => void confirm({ title: 'Delete asset', message: `Delete "${a.name}"? If it's referenced by a ticket or a contract this will be refused — set it to Retired instead.`, confirmLabel: 'Delete', tone: 'danger' }).then((ok) => ok && remove.mutate())}
             >
               <Trash2 size={15} /> Delete
             </Button>

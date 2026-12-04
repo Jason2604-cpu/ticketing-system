@@ -75,3 +75,13 @@ export function addMonthsIso(iso: string, months: number): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}`
 }
+
+/**
+ * A working-time average for the reports: "—" when there's nothing to average, minutes under an
+ * hour ("12m" rather than a rounded "0h"), otherwise hours with one decimal ("3.5h").
+ */
+export function formatDuration(minutes: number | undefined, sampleSize: number | undefined): string {
+  if (!sampleSize || minutes == null) return '—'
+  if (minutes < 60) return `${Math.round(minutes)}m`
+  return `${(minutes / 60).toFixed(1).replace(/\.0$/, '')}h`
+}

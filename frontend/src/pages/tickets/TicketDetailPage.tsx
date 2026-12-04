@@ -14,6 +14,7 @@ import { Avatar } from '../../components/ui/Avatar'
 import { Spinner } from '../../components/ui/Spinner'
 import { Alert } from '../../components/ui/Misc'
 import { useToast } from '../../components/ui/useToast'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { ticketsApi } from '../../api/tickets'
 import { teamApi } from '../../api/users'
 import { HoldModal } from './HoldModal'
@@ -32,7 +33,8 @@ import type { Person, ReplyPreview, TicketComment, TicketPriority, TicketStatus 
 const STATUS_OPTS = [{ value: 'OPEN', label: 'Open' }, { value: 'IN_PROGRESS', label: 'In Progress' }, { value: 'ON_HOLD', label: 'On Hold' }, { value: 'RESOLVED', label: 'Resolved' }, { value: 'CLOSED', label: 'Closed' }] as const
 
 const fmtBytes = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
-const overdue = (iso?: string, done?: string) => !!iso && !done && new Date(iso).getTime() < Date.now()
+/** Past due and not met. A resolved or closed ticket is finished, so nothing on it is overdue any more. */
+const overdue = (iso?: string, done?: string, finished?: boolean) => !!iso && !done && !finished && new Date(iso).getTime() < Date.now()
 const dateTime = (iso: string) => `${formatShortDate(iso)} ${new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
 const personName = (p?: Person) => (p ? `${p.firstName} ${p.lastName}` : 'System')
 
@@ -58,6 +60,7 @@ export default function TicketDetailPage() {
   const ticketId = Number(id)
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const { user, hasRole } = useAuth()
   const isStaff = hasRole('ADMIN', 'ENGINEER')
   // Staff always see the SLA clocks; customers only when their plan includes SLA Management.
@@ -74,7 +77,6 @@ export default function TicketDetailPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   // A reply to an internal note stays internal (the backend refuses otherwise), so it forces note mode.
   const replyLocksInternal = !!replyTo?.internal
-  const asNote = internal || replyLocksInternal
   useEffect(() => () => clearTimeout(flashTimer.current), [])
 
   // Poll while this page is open so new comments/status changes from the other side show up
@@ -112,14 +114,16 @@ export default function TicketDetailPage() {
   if (!ticket.data) return <><Topbar title="Ticket" /><Page><Alert>Ticket not found, or you don't have access to it.</Alert></Page></>
   const t = ticket.data
   const closed = t.status === 'CLOSED'
+  const finished = t.status === 'RESOLVED' || closed
+  // Resolved / closed tickets are read-only for staff: the customer confirms or reopens. Internal notes still work.
+  const staffLocked = isStaff && finished
+  // A reply to an internal note stays internal, and on a resolved ticket staff can only add notes.
+  const asNote = internal || replyLocksInternal || staffLocked
 
   // Once resolved/closed for more than 7 days, the ticket can no longer be reopened (backend-enforced too).
   const terminalAt = t.status === 'CLOSED' ? t.closedAt : t.status === 'RESOLVED' ? t.resolvedAt : undefined
-  const reopenLocked = (t.status === 'RESOLVED' || t.status === 'CLOSED') && !!terminalAt
+  const reopenLocked = finished && !!terminalAt
     && Date.now() - new Date(terminalAt).getTime() > 7 * 24 * 60 * 60 * 1000
-
-  // Only an open or in-progress ticket can be put on hold.
-  const canHold = t.status === 'OPEN' || t.status === 'IN_PROGRESS' || t.status === 'ON_HOLD'
   const paused = t.resolutionSla === 'PAUSED'
   // Requester: active customer accounts of the ticket's company. A requester who has since been
   // deactivated is kept in the list so the picker can still show who it is.
@@ -133,14 +137,13 @@ export default function TicketDetailPage() {
     requesterOpts.push({ value: t.requester.id, label: `${t.requester.firstName} ${t.requester.lastName}`, description: 'No longer active' })
   }
 
-  // Customers only get the transitions the backend allows.
-  const statusOptions = (isStaff ? STATUS_OPTS.filter((o) => o.value !== 'ON_HOLD' || canHold) : STATUS_OPTS.filter((o) =>
-    (t.status === 'RESOLVED' && (o.value === 'CLOSED' || o.value === 'OPEN')) || (t.status === 'CLOSED' && o.value === 'OPEN') || o.value === t.status))
-    .filter((o) => !(reopenLocked && o.value === 'OPEN'))
+  // Exactly the moves the backend accepts (TicketTransitions), so the two can't drift apart.
+  const allowed = t.allowedStatuses ?? [t.status]
+  const statusOptions = STATUS_OPTS.filter((o) => allowed.includes(o.value))
 
   return (
     <>
-      <Topbar title={`Ticket #${t.id}`} subtitle={`${t.companyName} · opened ${timeAgo(t.createdAt)} by ${t.createdBy.firstName} ${t.createdBy.lastName}`} />
+      <Topbar title={t.title} subtitle={`#${t.id} · ${t.companyName} · opened ${timeAgo(t.createdAt)} by ${t.createdBy.firstName} ${t.createdBy.lastName}`} />
       <Page>
         <Link to="/tickets" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft size={14} /> Back to tickets</Link>
         <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -161,7 +164,7 @@ export default function TicketDetailPage() {
             </Card>
 
             <Card>
-              <CardHeader title={`Attachments (${t.attachments.length})`} action={!closed && <Button size="sm" variant="secondary" onClick={() => fileInput.current?.click()} loading={attach.isPending}><Paperclip size={14} /> Add file</Button>} />
+              <CardHeader title={`Attachments (${t.attachments.length})`} action={!closed && !staffLocked && <Button size="sm" variant="secondary" onClick={() => fileInput.current?.click()} loading={attach.isPending}><Paperclip size={14} /> Add file</Button>} />
               <CardBody>
                 <input ref={fileInput} type="file" hidden accept=".png,.jpg,.jpeg,.webp,.pdf,.csv,.txt" onChange={(e) => { const f = e.target.files?.[0]; if (f) attach.mutate(f); e.target.value = '' }} />
                 {t.attachments.length === 0 ? <p className="text-sm text-muted">No files attached. PNG, JPG, WebP, PDF, CSV or TXT up to 20 MB.</p> : (
@@ -171,7 +174,7 @@ export default function TicketDetailPage() {
                         <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-muted"><FileText size={16} /></span>
                         <a href={api.mediaUrl(a.url)} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-sm font-medium text-brand-600 hover:underline">{a.name}</a>
                         <span className="text-xs text-muted">{fmtBytes(a.sizeBytes)} · {timeAgo(a.createdAt)}</span>
-                        {!closed && <button onClick={() => confirm(`Remove ${a.name}?`) && removeAttachment.mutate(a.id)} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600" aria-label="Remove"><Trash2 size={14} /></button>}
+                        {!closed && !staffLocked && <button onClick={() => void confirm({ title: 'Remove attachment', message: `Remove ${a.name}?`, confirmLabel: 'Remove', tone: 'danger' }).then((ok) => ok && removeAttachment.mutate(a.id))} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600" aria-label="Remove"><Trash2 size={14} /></button>}
                       </li>
                     ))}
                   </ul>
@@ -207,7 +210,9 @@ export default function TicketDetailPage() {
                     </div>
                   </div>
                 ))}
-                {closed ? <Alert tone="info">This ticket is closed. Reopen it to add comments.</Alert> : (
+                {staffLocked && !closed && <Alert tone="info">Resolved — waiting for the customer to confirm or reopen. You can still add internal notes.</Alert>}
+                {!isStaff && t.status === 'RESOLVED' && !reopenLocked && <p className="text-xs text-muted">Not fixed? Replying reopens this ticket.</p>}
+                {closed ? <Alert tone="info">{isStaff ? 'This ticket is closed. Only the customer can reopen it.' : 'This ticket is closed. Reopen it to add comments.'}</Alert> : (
                   <form onSubmit={(e) => { e.preventDefault(); addComment.mutate() }} className="flex gap-3">
                     <Avatar size="sm" firstName={user?.firstName} lastName={user?.lastName} src={api.mediaUrl(user?.photoUrl)} />
                     <div className="flex-1">
@@ -227,7 +232,7 @@ export default function TicketDetailPage() {
                         placeholder={asNote ? 'Internal note (customer will not see this)…' : replyTo ? 'Write your reply…' : 'Add a comment…'} className={cn('min-h-20', asNote && 'border-yellow-300 bg-yellow-50/40')} />
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-3">
-                          {isStaff ? <Checkbox label="Internal note" checked={asNote} disabled={replyLocksInternal} title={replyLocksInternal ? 'Replies to an internal note stay internal' : undefined} onChange={(e) => setInternal(e.target.checked)} /> : <span />}
+                          {isStaff ? <Checkbox label="Internal note" checked={asNote} disabled={replyLocksInternal || staffLocked} title={staffLocked ? 'Only internal notes on a resolved ticket' : replyLocksInternal ? 'Replies to an internal note stay internal' : undefined} onChange={(e) => setInternal(e.target.checked)} /> : <span />}
                           {replyLocksInternal && <span className="text-xs text-muted">Replies to an internal note stay internal.</span>}
                           {/*
                             Staff only — the backend returns an empty list for customers, so this
@@ -281,15 +286,15 @@ export default function TicketDetailPage() {
                 {isStaff && (
                   <div>
                     <p className="text-xs uppercase tracking-wide text-muted">Priority</p>
-                    <SelectMenu<TicketPriority> className="mt-1" value={t.priority} onChange={(p) => setPriority.mutate(p)}
+                    <SelectMenu<TicketPriority> className="mt-1" value={t.priority} onChange={(p) => setPriority.mutate(p)} disabled={staffLocked}
                       options={(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as TicketPriority[]).map((p) => ({ value: p, label: priorityStyles[p].label }))} />
-                    <p className="mt-1.5 text-xs text-muted">Changing this re-stamps the SLA deadlines.</p>
+                    {!staffLocked && <p className="mt-1.5 text-xs text-muted">Changing this re-stamps the SLA deadlines.</p>}
                   </div>
                 )}
                 <div>
                   <p className="text-xs uppercase tracking-wide text-muted">Requester</p>
                   {isStaff ? (
-                    <SelectMenu<number> className="mt-1" value={t.requester?.id ?? 0} onChange={(v) => setRequester.mutate(v === 0 ? null : v)} options={requesterOpts} disabled={closed} />
+                    <SelectMenu<number> className="mt-1" value={t.requester?.id ?? 0} onChange={(v) => setRequester.mutate(v === 0 ? null : v)} options={requesterOpts} disabled={staffLocked} />
                   ) : (
                     <p className="mt-1 flex items-center gap-2">
                       {t.requester ? <><Avatar size="sm" firstName={t.requester.firstName} lastName={t.requester.lastName} src={api.mediaUrl(t.requester.photoUrl)} /> {t.requester.firstName} {t.requester.lastName}</> : <span className="italic text-gray-400">Company-level ticket</span>}
@@ -300,7 +305,7 @@ export default function TicketDetailPage() {
                 <div>
                   <p className="text-xs uppercase tracking-wide text-muted">Assignee</p>
                   {isStaff ? (
-                    <SelectMenu<number> className="mt-1" value={t.assignee?.id ?? 0} onChange={(v) => assign.mutate(v === 0 ? null : v)}
+                    <SelectMenu<number> className="mt-1" value={t.assignee?.id ?? 0} onChange={(v) => assign.mutate(v === 0 ? null : v)} disabled={staffLocked}
                       options={[{ value: 0, label: 'Unassigned' }, ...(assignees.data ?? []).map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`, description: u.role === 'ADMIN' ? 'Admin' : 'Engineer' }))]} />
                   ) : (
                     <p className="mt-1 flex items-center gap-2">
@@ -314,9 +319,9 @@ export default function TicketDetailPage() {
                     SLA <SlaBadge state={t.resolutionSla} quiet />
                   </p>
                   <ul className="mt-1 space-y-1 text-gray-700">
-                    <li className={cn('flex items-center gap-2', overdue(t.responseDueAt, t.firstResponseAt) && 'text-red-600')}>
-                      {overdue(t.responseDueAt, t.firstResponseAt) ? <AlertTriangle size={14} /> : <Clock size={14} className="text-muted" />}
-                      First response {t.firstResponseAt ? `✓ ${timeAgo(t.firstResponseAt)}` : t.responseDueAt ? `due ${formatShortDate(t.responseDueAt)} ${new Date(t.responseDueAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '—'}
+                    <li className={cn('flex items-center gap-2', overdue(t.responseDueAt, t.firstResponseAt, finished) && 'text-red-600')}>
+                      {overdue(t.responseDueAt, t.firstResponseAt, finished) ? <AlertTriangle size={14} /> : <Clock size={14} className="text-muted" />}
+                      First response {t.firstResponseAt ? `✓ ${timeAgo(t.firstResponseAt)}` : finished ? '— finished before a first response' : t.responseDueAt ? `due ${formatShortDate(t.responseDueAt)} ${new Date(t.responseDueAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '—'}
                     </li>
                     {paused ? (
                       // The deadline isn't overdue while paused — it moves out by the paused time on resume.
@@ -324,9 +329,9 @@ export default function TicketDetailPage() {
                         <CirclePause size={14} /> Resolution paused{t.slaPausedAt ? ` ${timeAgo(t.slaPausedAt)}` : ''}
                       </li>
                     ) : (
-                      <li className={cn('flex items-center gap-2', overdue(t.resolutionDueAt, t.resolvedAt) && 'text-red-600')}>
-                        {overdue(t.resolutionDueAt, t.resolvedAt) ? <AlertTriangle size={14} /> : <Clock size={14} className="text-muted" />}
-                        Resolution {t.resolvedAt ? `✓ ${formatShortDate(t.resolvedAt)}` : t.resolutionDueAt ? `due ${formatShortDate(t.resolutionDueAt)}` : '—'}
+                      <li className={cn('flex items-center gap-2', overdue(t.resolutionDueAt, t.resolvedAt, finished) && 'text-red-600')}>
+                        {overdue(t.resolutionDueAt, t.resolvedAt, finished) ? <AlertTriangle size={14} /> : <Clock size={14} className="text-muted" />}
+                        Resolution {t.resolvedAt ? `✓ ${formatShortDate(t.resolvedAt)}` : t.closedAt ? `✓ closed ${formatShortDate(t.closedAt)}` : t.resolutionDueAt ? `due ${formatShortDate(t.resolutionDueAt)}` : '—'}
                       </li>
                     )}
                   </ul>

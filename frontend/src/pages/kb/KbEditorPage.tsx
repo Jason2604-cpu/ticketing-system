@@ -12,6 +12,7 @@ import { MultiSelectMenu } from '../../components/ui/MultiSelectMenu'
 import { Modal } from '../../components/ui/Modal'
 import { Alert, EmptyState } from '../../components/ui/Misc'
 import { useToast } from '../../components/ui/useToast'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { kbApi, ticketArticlesApi } from '../../api/kb'
 import { ticketsApi } from '../../api/tickets'
 import { companiesApi } from '../../api/companies'
@@ -114,6 +115,7 @@ function Editor({ initial, prefill, fromTicketId }: {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const { user } = useAuth()
   const { isManager, base } = useKbAccess()
 
@@ -378,13 +380,13 @@ function Editor({ initial, prefill, fromTicketId }: {
                 <CardBody className="space-y-2 pt-5">
                   {isManager && (
                     <Button variant="secondary" className="w-full" disabled={busy} loading={archive.isPending}
-                      onClick={() => (archived || confirm('Archive this article? Readers and ticket suggestions stop showing it; its history is kept and it can be restored.')) && archive.mutate()}>
+                      onClick={() => (archived ? archive.mutate() : void confirm({ title: 'Archive article', message: 'Archive this article? Readers and ticket suggestions stop showing it; its history is kept and it can be restored.', confirmLabel: 'Archive' }).then((ok) => ok && archive.mutate()))}>
                       {archived ? <><ArchiveRestore size={16} /> Unarchive</> : <><Archive size={16} /> Archive</>}
                     </Button>
                   )}
                   {perms?.canDelete && (
                     <Button variant="secondary" className="w-full text-red-600" disabled={busy} loading={remove.isPending}
-                      onClick={() => confirm('Delete this draft? It has never been published, so nothing links to it. This can’t be undone.') && remove.mutate()}>
+                      onClick={() => void confirm({ title: 'Delete draft', message: 'Delete this draft? It has never been published, so nothing links to it. This can’t be undone.', confirmLabel: 'Delete', tone: 'danger' }).then((ok) => ok && remove.mutate())}>
                       <Trash2 size={16} /> Delete draft
                     </Button>
                   )}

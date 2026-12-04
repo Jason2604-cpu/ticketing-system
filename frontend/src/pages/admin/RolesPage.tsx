@@ -12,6 +12,7 @@ import { Checkbox, Field, Input, Textarea } from '../../components/ui/Input'
 import { GenericBadge } from '../../components/ui/Badge'
 import { Alert, EmptyState } from '../../components/ui/Misc'
 import { useToast } from '../../components/ui/useToast'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { rolesApi } from '../../api/roles'
 import { errorMessage, isApiError } from '../../lib/api'
 import type { Privilege, RoleDef, RoleRequest } from '../../types'
@@ -34,6 +35,7 @@ const empty: RoleRequest = { name: '', description: '', privileges: [] }
 export default function RolesPage() {
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const [editing, setEditing] = useState<RoleDef | 'new' | null>(null)
 
   const roles = useQuery({ queryKey: ['roles'], queryFn: rolesApi.list })
@@ -71,7 +73,7 @@ export default function RolesPage() {
                 <CardHeader title={r.name} action={
                   <div className="flex gap-1">
                     <button className="rounded-md p-1.5 text-muted hover:bg-gray-100 hover:text-ink" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={15} /></button>
-                    <button className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600" onClick={() => confirm(`Delete role "${r.name}"? Anyone holding it loses its privileges immediately.`) && remove.mutate(r)} aria-label="Delete"><Trash2 size={15} /></button>
+                    <button className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600" onClick={() => void confirm({ title: 'Delete role', message: `Delete role "${r.name}"? Anyone holding it loses its privileges immediately.`, confirmLabel: 'Delete', tone: 'danger' }).then((ok) => ok && remove.mutate(r))} aria-label="Delete"><Trash2 size={15} /></button>
                   </div>
                 } />
                 <CardBody className="flex-1 space-y-3 text-sm">

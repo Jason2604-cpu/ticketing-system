@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Calendar, Globe, Mail, Plus, Settings2, Upload, Users } from 'lucide-react'
+import { Calendar, Globe, HardDrive, Mail, Plus, Settings2, Upload, Users } from 'lucide-react'
 import { Topbar } from '../../components/layout/Topbar'
 import { Page } from '../../components/layout/AppShell'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
@@ -20,6 +20,7 @@ import { BusinessHoursEditor, businessHoursValid, defaultBusinessHours } from '.
 import { companiesApi } from '../../api/companies'
 import { teamApi, usersApi } from '../../api/users'
 import { ticketsApi } from '../../api/tickets'
+import { assetsApi } from '../../api/assets'
 import { api, errorMessage } from '../../lib/api'
 import { formatMonthYear, formatShortDate, minutesToHuman, shortName } from '../../lib/format'
 import { useAuth } from '../../auth/useAuth'
@@ -32,8 +33,9 @@ import { isApiError } from '../../lib/api'
 export default function CompanyDetailPage() {
   const { id } = useParams()
   const companyId = Number(id)
-  const { hasRole } = useAuth()
+  const { hasRole, hasPrivilege } = useAuth()
   const isAdmin = hasRole('ADMIN')
+  const canSeeAssets = hasRole('ADMIN', 'ENGINEER') || hasPrivilege('MANAGE_ASSETS')
   const qc = useQueryClient()
   const toast = useToast()
   const logoInput = useRef<HTMLInputElement>(null)
@@ -162,6 +164,8 @@ export default function CompanyDetailPage() {
             {isAdmin && <MainEngineerCard company={c} />}
             {isAdmin && <BusinessHoursCard company={c} />}
 
+            {canSeeAssets && <AssetsCard companyId={c.id} inPlan={!!sub?.features?.some((f) => f.code === 'ASSET_MANAGEMENT')} />}
+
             {sub && <PlanUsageCard sub={sub} />}
 
             <Card>
@@ -203,6 +207,28 @@ export default function CompanyDetailPage() {
  * What the company has consumed against its plan's limits. Storage is the one the backend
  * enforces on upload, so it's shown first and warns before an upload starts failing.
  */
+/** Staff only: the company's equipment register at a glance, with a way in (engineers had none, E5). */
+function AssetsCard({ companyId, inPlan }: { companyId: number; inPlan: boolean }) {
+  // Same scoped list the Assets picker uses, so no new permission surface.
+  const rows = useQuery({ queryKey: ['assets', 'companies'], queryFn: assetsApi.companies })
+  const row = rows.data?.find((r) => r.companyId === companyId)
+  return (
+    <Card>
+      <CardHeader title="Assets" action={<HardDrive size={16} className="text-muted" />} />
+      <CardBody className="space-y-3 text-sm">
+        {rows.isLoading ? <Spinner /> : (
+          <p><b>{row?.assetCount ?? 0}</b> registered{row && row.expiringSoonCount > 0 && <> · <span className="text-amber-700">{row.expiringSoonCount} warranty expiring soon</span></>}{row && row.expiredCount > 0 && <> · <span className="text-red-600">{row.expiredCount} expired</span></>}</p>
+        )}
+        {!inPlan && <p className="text-xs text-muted">Not in this company's plan — the customer won't see these.</p>}
+        <div className="flex flex-wrap gap-3">
+          <Link to={`/admin/assets/company/${companyId}`} className="font-medium text-brand-600 hover:underline">View register →</Link>
+          <Link to={`/admin/assets/company/${companyId}?new=1`} className="font-medium text-brand-600 hover:underline">+ Add asset</Link>
+        </div>
+      </CardBody>
+    </Card>
+  )
+}
+
 function PlanUsageCard({ sub }: { sub: CompanySubscription }) {
   return (
     <Card>

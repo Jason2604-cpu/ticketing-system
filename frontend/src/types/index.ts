@@ -65,6 +65,8 @@ export interface NotificationPreferences {
   onAssign: boolean
   onReply: boolean
   onResolve: boolean
+  /** Staff: "[SLA BREACH]" emails. */
+  onSlaBreach?: boolean
 }
 
 export interface UpdateProfileRequest { firstName: string; lastName: string; phone: string }
@@ -262,6 +264,11 @@ export interface Report {
     avgResolutionHours: number
     /** WORKING hours, same basis as avgResolutionHours. */
     avgFirstResponseHours: number
+    /** The same averages in whole working minutes, and how many tickets each covers (0 = nothing to average). */
+    avgResolutionMinutes?: number
+    resolutionSampleSize?: number
+    avgFirstResponseMinutes?: number
+    firstResponseSampleSize?: number
   }
   series: ReportBucket[]
   byStatus: ReportSlice[]
@@ -306,7 +313,11 @@ export interface AppNotification {
   read: boolean; createdAt: string
 }
 export interface TicketAttachment { id: string; name: string; contentType: string; sizeBytes: number; url: string; createdAt: string }
-export interface Ticket extends TicketSummary { description: string; stepsToReproduce?: string; comments: TicketComment[]; attachments: TicketAttachment[] }
+export interface Ticket extends TicketSummary {
+  description: string; stepsToReproduce?: string; comments: TicketComment[]; attachments: TicketAttachment[]
+  /** The statuses this user may pick, current one included (backend TicketTransitions). */
+  allowedStatuses?: TicketStatus[]
+}
 
 export interface CreateTicketRequest {
   title: string

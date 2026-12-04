@@ -1,6 +1,9 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/cn'
+
+/** Open modals, oldest first. Escape closes only the last one (a confirm over Edit User closes alone). */
+const openStack: symbol[] = []
 
 export function Modal({ open, onClose, title, children, footer, size = 'md' }: {
   open: boolean
@@ -10,12 +13,22 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }: {
   footer?: ReactNode
   size?: 'md' | 'lg' | 'xl'
 }) {
+  // Latest onClose without re-running the effect: re-running would move this modal to the top of the stack.
+  const closeRef = useRef(onClose)
+  useEffect(() => { closeRef.current = onClose })
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const id = Symbol('modal')
+    openStack.push(id)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && openStack[openStack.length - 1] === id) closeRef.current()
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      openStack.splice(openStack.indexOf(id), 1)
+    }
+  }, [open])
 
   if (!open) return null
   const widths = { md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' }

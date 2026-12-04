@@ -13,7 +13,6 @@ import java.util.List;
 public interface TicketCommentRepository extends JpaRepository<TicketComment, Long> {
     List<TicketComment> findByTicketIdOrderByCreatedAtAsc(Long ticketId);
     List<TicketComment> findByTicketIdAndInternalFalseOrderByCreatedAtAsc(Long ticketId);
-    long countByTicketIdAndInternalFalseAndSystemFalse(Long ticketId);
 
     /**
      * Public comment counts for a whole page of tickets: [ticketId, count].

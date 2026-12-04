@@ -5,7 +5,6 @@ import com.konohahelpdesk.exception.BusinessRuleException;
 import com.konohahelpdesk.exception.ResourceNotFoundException;
 import com.konohahelpdesk.model.company.Company;
 import com.konohahelpdesk.model.company.EngineerAssignment;
-import com.konohahelpdesk.model.user.Roles;
 import com.konohahelpdesk.model.user.User;
 import com.konohahelpdesk.model.user.UserStatus;
 import com.konohahelpdesk.repository.company.CompanyRepository;
@@ -59,11 +58,6 @@ public class EngineerAssignmentService {
         }
         audit.event("ENGINEER_ASSIGNED", "engineerId=" + engineerId + " companies=" + companyIds);
         return companies.stream().map(c -> new UserResponse.CompanyRef(c.getId(), c.getName())).toList();
-    }
-
-    public List<UserResponse.CompanyRef> companiesForEngineer(Long engineerId) {
-        return repository.findByEngineerId(engineerId).stream()
-            .map(a -> new UserResponse.CompanyRef(a.getCompany().getId(), a.getCompany().getName())).toList();
     }
 
     /** Drops every company assignment of this user (they no longer hold an engineer role). */

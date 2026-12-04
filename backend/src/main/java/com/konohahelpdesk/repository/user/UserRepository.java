@@ -7,20 +7,15 @@ import com.konohahelpdesk.model.user.UserStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 public interface UserRepository extends JpaRepository<User, Long> {
     
     // ── Login ────────────────────────────────────────────────────
-    // Find by email but ONLY if not soft deleted
-    Optional<User> findByEmailAndStatusNot(String email, UserStatus status);
+    // Find by email (case-insensitive) but ONLY if not soft deleted
     Optional<User> findByEmailIgnoreCaseAndStatusNot(String email, UserStatus status);
-    // Usage: findByEmailAndStatusNot(email, UserStatus.IS_DELETED)
 
     // ── Single lookups ───────────────────────────────────────────
-    Optional<User> findByUserCode(String userCode);
-
     // Find by ID only if not deleted — used for profile/edit pages
     Optional<User> findByIdAndStatusNot(Long id, UserStatus status);
 
@@ -48,14 +43,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     // Check duplicate email — ignore deleted accounts
     // e.g. a deleted user's email can be reused
-    boolean existsByEmailAndStatusNot(String email, UserStatus status);
     boolean existsByEmailIgnoreCaseAndStatusNot(String email, UserStatus status);
 
     // userCode uniqueness (soft-deleted users keep their code)
     boolean existsByUserCode(String userCode);
 
-    // Check duplicate email excluding current user (for updates)
-    boolean existsByEmailAndIdNotAndStatusNot(String email, Long id, UserStatus status);
 
     // ── Counting — for userCode generation ───────────────────────
 

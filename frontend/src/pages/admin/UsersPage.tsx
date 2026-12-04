@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, MailCheck, Pencil, Plus, Search, Users as UsersIcon } from 'lucide-react'
+import { Building2, MailCheck, Pencil, Plus, Search, Users as UsersIcon, Wrench } from 'lucide-react'
 import { Topbar } from '../../components/layout/Topbar'
 import { Page } from '../../components/layout/AppShell'
 import { Card } from '../../components/ui/Card'
@@ -16,6 +16,7 @@ import { UserRoleBadges } from '../../components/ui/RoleBadge'
 import { Table, Td, Th, Tr } from '../../components/ui/Table'
 import { Alert, EmptyState } from '../../components/ui/Misc'
 import { useToast } from '../../components/ui/useToast'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { useAuth } from '../../auth/useAuth'
 import { usersApi, teamApi } from '../../api/users'
 import { companiesApi } from '../../api/companies'
@@ -101,7 +102,7 @@ export default function UsersPage() {
 
         <Card className="overflow-hidden">
           <Table>
-            <thead className="bg-gray-50/60"><tr><Th>User</Th><Th>Role</Th><Th>Company / Assigned</Th><Th>Status</Th><Th>Joined</Th><Th></Th></tr></thead>
+            <thead className="bg-gray-50/60"><tr><Th>User</Th><Th>Role</Th><Th>Company</Th><Th>Status</Th><Th>Joined</Th><Th></Th></tr></thead>
             <tbody>
               {rows.map((u) => (
                 <Tr key={u.id}>
@@ -113,9 +114,18 @@ export default function UsersPage() {
                   </Td>
                   <Td><UserRoleBadges role={u.role} customRoles={u.customRoles} /></Td>
                   <Td>
+                    {/* Customers BELONG to a company; engineers SUPPORT companies (CompanyScope: none assigned = all). */}
                     {u.companyName ? <span className="inline-flex items-center gap-1.5 text-sm"><Building2 size={14} className="text-muted" /> {u.companyName}</span>
-                      : u.assignedCompanies && u.assignedCompanies.length > 0 ? <div className="flex flex-wrap gap-1.5">{u.assignedCompanies.map((c) => <GenericBadge key={c.id}>{c.name}</GenericBadge>)}</div>
-                      : <span className="italic text-gray-400">None assigned</span>}
+                      : u.role === 'ADMIN' ? <span className="text-sm text-muted">All companies</span>
+                      : u.role === 'ENGINEER' ? (
+                        <span className="inline-flex items-start gap-1.5 text-sm">
+                          <Wrench size={14} className="mt-0.5 shrink-0 text-muted" />
+                          <span><span className="text-muted">Supports: </span>
+                            {u.assignedCompanies && u.assignedCompanies.length > 0 ? u.assignedCompanies.map((c) => c.name).join(', ') : 'All companies (not restricted)'}
+                          </span>
+                        </span>
+                      )
+                      : <span className="italic text-gray-400">—</span>}
                   </Td>
                   <Td><UserStatusBadge status={u.status} /></Td>
                   <Td className="text-muted">{formatMonthYear(u.createdAt)}</Td>
@@ -181,6 +191,7 @@ function InviteUserModal({ open, onClose, companies, defaultCompanyId }: { open:
 function EditUserModal({ user, companies, onClose }: { user: User; companies: { id: number; name: string }[]; onClose: () => void }) {
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const { user: me, hasRole } = useAuth()
   const isEmployee = isStaffRole(user.role)
   const isCustomerSide = isCustomerRole(user.role)
@@ -299,7 +310,7 @@ function EditUserModal({ user, companies, onClose }: { user: User; companies: { 
         {user.status === 'INVITED' && <Button size="sm" variant="secondary" onClick={() => resend.mutate()} loading={resend.isPending}><MailCheck size={14} /> Resend invitation</Button>}
         {user.status === 'ACTIVE' && <Button size="sm" variant="secondary" onClick={() => setStatus.mutate('INACTIVE')}>Deactivate</Button>}
         {user.status === 'INACTIVE' && <Button size="sm" variant="secondary" onClick={() => setStatus.mutate('ACTIVE')}>Reactivate</Button>}
-        <Button size="sm" variant="danger" onClick={() => confirm(`Remove ${user.firstName} ${user.lastName}?`) && remove.mutate()}>Remove</Button>
+        <Button size="sm" variant="danger" onClick={() => void confirm({ title: 'Remove user', message: `Remove ${user.firstName} ${user.lastName}? They won't be able to sign in. Their tickets, comments and history are kept.`, confirmLabel: 'Remove', tone: 'danger' }).then((ok) => ok && remove.mutate())}>Remove</Button>
       </div>
     </Modal>
   )

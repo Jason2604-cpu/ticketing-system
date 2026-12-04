@@ -9,6 +9,8 @@ public class NotificationPreferences {
     private boolean onAssign = true;
     private boolean onReply = true;
     private boolean onResolve = true;
+    /** Staff: "[SLA BREACH]" emails. */
+    private boolean onSlaBreach = true;
 
     public static NotificationPreferences from(User u) {
         NotificationPreferences p = new NotificationPreferences();
@@ -17,6 +19,7 @@ public class NotificationPreferences {
         p.onAssign = u.isNotifyOnAssign();
         p.onReply = u.isNotifyOnReply();
         p.onResolve = u.isNotifyOnResolve();
+        p.onSlaBreach = u.isNotifyOnSlaBreach();
         return p;
     }
 
@@ -26,6 +29,7 @@ public class NotificationPreferences {
         u.setNotifyOnAssign(onAssign);
         u.setNotifyOnReply(onReply);
         u.setNotifyOnResolve(onResolve);
+        u.setNotifyOnSlaBreach(onSlaBreach);
     }
 
     public boolean isEmail() { return email; }
@@ -38,4 +42,6 @@ public class NotificationPreferences {
     public void setOnReply(boolean onReply) { this.onReply = onReply; }
     public boolean isOnResolve() { return onResolve; }
     public void setOnResolve(boolean onResolve) { this.onResolve = onResolve; }
+    public boolean isOnSlaBreach() { return onSlaBreach; }
+    public void setOnSlaBreach(boolean onSlaBreach) { this.onSlaBreach = onSlaBreach; }
 }

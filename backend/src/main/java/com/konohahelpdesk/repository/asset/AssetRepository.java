@@ -36,8 +36,6 @@ public interface AssetRepository extends JpaRepository<Asset, Long>, JpaSpecific
         """)
     Optional<Asset> findDetailById(@Param("id") Long id);
 
-    List<Asset> findByCompanyIdOrderByNameAsc(Long companyId);
-
     /** Used when a group is deleted: its assets stay, they just stop belonging to it. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Asset a set a.group = null where a.group.id = :groupId")
@@ -49,18 +47,12 @@ public interface AssetRepository extends JpaRepository<Asset, Long>, JpaSpecific
     @Query("select a from ServiceContract c join c.assets a where c.id = :contractId order by a.name asc")
     List<Asset> findCoveredByContract(@Param("contractId") Long contractId);
 
-    long countByCompanyId(Long companyId);
-
     /** Tag uniqueness is per company, not global — see {@code Asset.assetTag}. */
     boolean existsByCompanyIdAndAssetTagIgnoreCase(Long companyId, String assetTag);
 
     /** The update-path variant: the asset being edited doesn't collide with itself. */
     boolean existsByCompanyIdAndAssetTagIgnoreCaseAndIdNot(Long companyId, String assetTag, Long id);
 
-    /** Drives a warning, not a rejection — two identical spare units can legitimately share a blank. */
-    boolean existsByCompanyIdAndSerialNumberIgnoreCaseAndIdNot(Long companyId, String serialNumber, Long id);
-
-    boolean existsByCompanyIdAndSerialNumberIgnoreCase(Long companyId, String serialNumber);
 
     /**
      * The company picker's counts, as ONE grouped query rather than a count per row.

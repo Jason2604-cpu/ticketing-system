@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/Button'
 import { Alert, EmptyState } from '../../components/ui/Misc'
 import { SelectMenu } from '../../components/ui/SelectMenu'
 import { useToast } from '../../components/ui/useToast'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { kbApi } from '../../api/kb'
 import { errorMessage } from '../../lib/api'
 import { formatShortDate } from '../../lib/format'
@@ -32,6 +33,7 @@ export default function KbHistoryPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const { base } = useKbAccess()
 
   const article = useQuery({ queryKey: ['kb', 'manage', 'article', articleId], queryFn: () => kbApi.manageGet(articleId) })
@@ -120,7 +122,7 @@ export default function KbHistoryPage() {
                   )}
                   {v && a?.permissions.canEdit && (
                     <Button size="sm" variant="secondary" loading={restore.isPending}
-                      onClick={() => confirm(`Copy version ${v.version} into the draft? Your current draft is replaced (it stays in this history only if it was published). Readers keep seeing the live version until it's published again.`) && restore.mutate(v.version)}>
+                      onClick={() => void confirm({ title: 'Restore version', message: `Copy version ${v.version} into the draft? Your current draft is replaced (it stays in this history only if it was published). Readers keep seeing the live version until it's published again.`, confirmLabel: 'Restore' }).then((ok) => ok && restore.mutate(v.version))}>
                       <RotateCcw size={15} /> Restore into draft
                     </Button>
                   )}

@@ -82,4 +82,25 @@ public interface TicketRepository extends JpaRepository<Ticket, Long>, JpaSpecif
         group by t.company.id
         """)
     List<Object[]> countOpenByCompanyAll();
+
+    /** A member's own open tickets (raised by them or for them) — the member's sidebar badge. */
+    @Query("""
+        select t.company.id, count(t) from Ticket t
+        where t.company.id = :companyId
+          and (t.createdBy.id = :userId or t.requester.id = :userId)
+          and t.status in (com.konohahelpdesk.model.ticket.TicketStatus.OPEN,
+                           com.konohahelpdesk.model.ticket.TicketStatus.IN_PROGRESS,
+                           com.konohahelpdesk.model.ticket.TicketStatus.ON_HOLD)
+        group by t.company.id
+        """)
+    List<Object[]> countOpenForUser(@Param("companyId") Long companyId, @Param("userId") Long userId);
+
+    /** Resolved tickets whose reopen window has passed: candidates for ResolvedTicketAutoCloser. */
+    @Query("""
+        select t.id from Ticket t
+        where t.status = com.konohahelpdesk.model.ticket.TicketStatus.RESOLVED
+          and t.resolvedAt < :cutoff
+        order by t.resolvedAt asc
+        """)
+    List<Long> findResolvedBefore(@Param("cutoff") LocalDateTime cutoff, Pageable page);
 }

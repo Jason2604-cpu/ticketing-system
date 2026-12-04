@@ -76,7 +76,9 @@ public class ReportService {
      * @param avgResolutionByEngineer per-assignee mean resolution, working hours
      */
     private record Durations(double avgResolutionHours, double avgFirstResponseHours,
-                             Map<Long, Double> avgResolutionByEngineer) {}
+                             Map<Long, Double> avgResolutionByEngineer,
+                             long avgResolutionMinutes, long resolutionCount,
+                             long avgFirstResponseMinutes, long responseCount) {}
 
     /**
      * One pass over the window's raw timestamps. Wall-clock arithmetic in SQL would report a
@@ -97,6 +99,10 @@ public class ReportService {
             LocalDateTime stopped = ts(row[4]);
             if (created == null) continue;
 
+            // A ticket resolved or closed without any public reply counts as answered then — the
+            // same rule as the first-response SLA box (coalesce(first_response_at, resolved_at,
+            // closed_at) in slaCounts), so the average and the compliance figure count the same tickets.
+            if (firstResponse == null) firstResponse = stopped;
             if (firstResponse != null) {
                 responseSum += calendar.workingMinutesBetween(companyId, created, firstResponse);
                 responseCount++;
@@ -119,7 +125,9 @@ public class ReportService {
         return new Durations(
             resolutionCount == 0 ? 0d : resolutionSum / 60.0 / resolutionCount,
             responseCount == 0 ? 0d : responseSum / 60.0 / responseCount,
-            byEngineer);
+            byEngineer,
+            resolutionCount == 0 ? 0 : Math.round((double) resolutionSum / resolutionCount), resolutionCount,
+            responseCount == 0 ? 0 : Math.round((double) responseSum / responseCount), responseCount);
     }
 
     /** Native queries hand back java.sql.Timestamp; nulls stay null. */
@@ -215,6 +223,10 @@ public class ReportService {
             return List.of(requested);
         }
 
+        // Only the Company Admin reports on the company; a member sees just their own tickets.
+        if (actor.getRole() != Roles.CUSTOMER_ADMIN) {
+            throw new AccessDeniedException("Reports are available to your Company Admin");
+        }
         Long own = actor.getCompany() == null ? null : actor.getCompany().getId();
         if (own == null) throw new AccessDeniedException("Your account is not linked to a company");
         if (requested != null && !requested.equals(own)) {
@@ -242,6 +254,12 @@ public class ReportService {
         // WORKING hours, not elapsed — see Durations.
         t.setAvgResolutionHours(round1(d.avgResolutionHours()));
         t.setAvgFirstResponseHours(round1(d.avgFirstResponseHours()));
+        // Whole minutes and how many tickets each average covers, so the page can show "12m" instead
+        // of a rounded "0h", and "—" when there is nothing to average.
+        t.setAvgResolutionMinutes(d.avgResolutionMinutes());
+        t.setResolutionSampleSize(d.resolutionCount());
+        t.setAvgFirstResponseMinutes(d.avgFirstResponseMinutes());
+        t.setFirstResponseSampleSize(d.responseCount());
         return t;
     }
 
@@ -367,7 +385,6 @@ public class ReportService {
 
     private static long num(Object o) { return o == null ? 0L : ((Number) o).longValue(); }
 
-    private static double orZero(Double d) { return d == null ? 0d : d; }
 
     private static double round1(double d) { return Math.round(d * 10.0) / 10.0; }
 

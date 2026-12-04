@@ -53,9 +53,10 @@ import java.util.stream.Stream;
 
 /**
  * Ticket lifecycle. Every public method takes the acting user and enforces:
- *  - customers only see / act on their own company's tickets
+ *  - a Company Admin sees their company's tickets; a member (CUSTOMER) only the tickets they raised or are the requester of
  *  - internal notes never reach customers
- *  - status transitions follow OPEN → IN_PROGRESS → RESOLVED → CLOSED (customers may only close a resolved ticket or reopen it);
+ *  - status transitions follow {@link TicketTransitions}: staff work OPEN → IN_PROGRESS → RESOLVED; once resolved the
+ *    ticket is read-only for staff and the customer closes or reopens it (auto-closed after 7 days, ResolvedTicketAutoCloser);
  *    staff can park an open ticket ON_HOLD with a reason (putOnHold), which pauses the resolution SLA
  *  - the company's TICKET_MANAGEMENT feature and monthly ticket quota are enforced on creation
  *  - SLA due dates are stamped from the company's subscription at creation
@@ -144,6 +145,12 @@ public class TicketService {
             } else if (engineerScope != null) {
                 predicates.add(root.get("company").get("id").in(engineerScope));
             }
+            if (isMember(actor)) {
+                // A member sees only their own tickets: raised by them, or raised for them.
+                predicates.add(cb.or(
+                    cb.equal(root.get("createdBy").get("id"), actor.getId()),
+                    cb.equal(root.get("requester").get("id"), actor.getId())));
+            }
             if (status != null) predicates.add(cb.equal(root.get("status"), status));
             if (priority != null) predicates.add(cb.equal(root.get("priority"), priority));
             if (assigneeId != null) predicates.add(cb.equal(root.get("assignee").get("id"), assigneeId));
@@ -175,7 +182,8 @@ public class TicketService {
     /**
      * Open-ticket counts for the sidebar badges, scoped exactly like {@link #list}.
      *
-     * A customer only ever sees their own company, so their map has at most one entry; an engineer
+     * A customer only ever sees their own company, so their map has at most one entry (a member's
+     * counts only their own tickets); an engineer
      * restricted to specific companies sees only those; an admin (and an unrestricted engineer)
      * sees every company. The total is derived from the same map, so the badge and the per-company
      * numbers can never disagree.
@@ -186,7 +194,9 @@ public class TicketService {
         if (!isStaff(actor)) {
             Company own = actor.getCompany();
             if (own == null) return Map.of();
-            rows = tickets.countOpenByCompany(List.of(own.getId()));
+            rows = isMember(actor)
+                ? tickets.countOpenForUser(own.getId(), actor.getId())
+                : tickets.countOpenByCompany(List.of(own.getId()));
         } else {
             List<Long> scope = engineerScope(actor);
             rows = scope == null ? tickets.countOpenByCompanyAll() : tickets.countOpenByCompany(scope);
@@ -202,7 +212,9 @@ public class TicketService {
         List<TicketComment> visible = isStaff(actor)
             ? comments.findByTicketIdOrderByCreatedAtAsc(id)
             : comments.findByTicketIdAndInternalFalseOrderByCreatedAtAsc(id);
-        return withSla(t, TicketResponse.full(t, visible, media.listFor(MediaKind.TICKET_ATTACHMENT, id)));
+        TicketResponse r = withSla(t, TicketResponse.full(t, visible, media.listFor(MediaKind.TICKET_ATTACHMENT, id)));
+        r.setAllowedStatuses(TicketTransitions.allowed(isStaff(actor), t.getStatus(), finishedAt(t), LocalDateTime.now()));
+        return r;
     }
 
     /** Used by MediaController to gate attachment downloads. */
@@ -405,28 +417,25 @@ public class TicketService {
         TicketStatus cur = t.getStatus();
         if (cur == next) return get(actor, id);
 
-        if (!isStaff(actor)) {
-            boolean close = cur == TicketStatus.RESOLVED && next == TicketStatus.CLOSED;
-            boolean reopen = (cur == TicketStatus.RESOLVED || cur == TicketStatus.CLOSED) && next == TicketStatus.OPEN;
-            if (!close && !reopen) throw new AccessDeniedException("Customers can only close a resolved ticket or reopen it");
-        }
+        boolean staff = isStaff(actor);
         // A hold needs a reason and pauses the SLA, so it has its own operation.
-        if (next == TicketStatus.ON_HOLD) {
+        if (next == TicketStatus.ON_HOLD && staff) {
             throw new BusinessRuleException("Putting a ticket on hold needs a reason — use PATCH /api/tickets/" + id + "/hold");
         }
-        if (cur == TicketStatus.CLOSED && next != TicketStatus.OPEN) {
-            throw new BusinessRuleException("A closed ticket can only be reopened");
-        }
-        // Reopen window: once a ticket has sat resolved/closed for more than 7 days, it's locked —
-        // applies to staff and customers alike, so old tickets don't get resurrected indefinitely.
-        boolean reopening = (cur == TicketStatus.RESOLVED || cur == TicketStatus.CLOSED)
-            && (next == TicketStatus.OPEN || next == TicketStatus.IN_PROGRESS);
-        if (reopening) {
-            LocalDateTime terminalAt = cur == TicketStatus.CLOSED ? t.getClosedAt() : t.getResolvedAt();
-            if (terminalAt != null && terminalAt.isBefore(LocalDateTime.now().minusDays(7))) {
-                throw new BusinessRuleException("This ticket was " + (cur == TicketStatus.CLOSED ? "closed" : "resolved")
-                    + " more than 7 days ago and can no longer be reopened");
+        if (!TicketTransitions.canMove(staff, cur, next)) {
+            if (!staff) throw new AccessDeniedException("Customers can only close a resolved ticket or reopen it");
+            if (!TicketTransitions.staffCanEdit(cur)) {
+                throw new BusinessRuleException("This ticket is " + label(cur).toLowerCase(java.util.Locale.ROOT)
+                    + ". Only the customer can close or reopen it.");
             }
+            throw new BusinessRuleException("A ticket can't go from " + label(cur) + " to " + label(next) + ".");
+        }
+        // Reopen window: once a ticket has sat resolved/closed for more than 7 days, it's locked,
+        // so old tickets don't get resurrected indefinitely.
+        boolean reopening = (cur == TicketStatus.RESOLVED || cur == TicketStatus.CLOSED) && next == TicketStatus.OPEN;
+        if (reopening && TicketTransitions.reopenExpired(finishedAt(t), LocalDateTime.now())) {
+            throw new BusinessRuleException("This ticket was " + (cur == TicketStatus.CLOSED ? "closed" : "resolved")
+                + " more than " + TicketTransitions.REOPEN_WINDOW_DAYS + " days ago and can no longer be reopened");
         }
 
         // Leaving a hold (to any status, Resolved included): give the resolution clock back the
@@ -439,23 +448,7 @@ public class TicketService {
         if (next == TicketStatus.CLOSED) t.setClosedAt(LocalDateTime.now());
         if (next == TicketStatus.OPEN || next == TicketStatus.IN_PROGRESS) { t.setResolvedAt(null); t.setClosedAt(null); }
 
-        if (reopening) {
-            // Reopening starts a NEW clock, and it has to, because the old one is already spent:
-            // clearing resolvedAt without re-stamping left the ticket permanently past a deadline
-            // set weeks ago, so the SLA badge read BREACHED for ever no matter how fast it was
-            // then handled. The breach stamps go with it — they exist only to escalate a breach
-            // once, and this is a new engagement, not the old one still running.
-            //
-            // The trade-off is explicit: a reopen does NOT count as having missed the original
-            // resolution SLA. If you want the opposite, drop this block and the ticket keeps its
-            // old deadlines — but then re-stamp them somewhere, or every reopen reads as breached.
-            t.setResponseBreachedAt(null);
-            t.setResolutionBreachedAt(null);
-            t.setFirstResponseAt(null);
-            // Hold time belongs to the clock it paused; a new clock starts with none.
-            t.setSlaPausedMinutes(0);
-            startSlaClock(t);
-        }
+        if (reopening) restartClockOnReopen(t);
         tickets.save(t);
 
         system(t, actor.getFirstName() + " changed status from " + label(cur) + " to " + label(next) + ".");
@@ -466,15 +459,9 @@ public class TicketService {
         if (leavingHold) audit.event("TICKET_RESUMED", "#" + id + " · -> " + next + " · resolution deadline +" + shiftedMinutes + "m");
 
         if (next == TicketStatus.RESOLVED) {
-            for (User c : customerContacts(t)) {
-                notifications.notifyUnlessSelf(c, actor, NotificationType.TICKET_RESOLVED,
-                    "Ticket resolved", "Ticket #" + t.getId() + " \"" + t.getTitle() + "\" has been marked resolved.", t.getId());
-            }
+            notifyResolved(t, actor);
         } else if (next == TicketStatus.CLOSED) {
-            for (User c : customerContacts(t)) {
-                notifications.notifyUnlessSelf(c, actor, NotificationType.TICKET_CLOSED,
-                    "Ticket closed", "Ticket #" + t.getId() + " \"" + t.getTitle() + "\" has been closed.", t.getId());
-            }
+            notifyClosed(t, actor);
         } else if (leavingHold) {
             for (User c : customerContacts(t)) {
                 notifications.notifyUnlessSelf(c, actor, NotificationType.TICKET_RESUMED,
@@ -482,6 +469,83 @@ public class TicketService {
             }
         }
         return get(actor, id);
+    }
+
+    /**
+     * Auto-close (ResolvedTicketAutoCloser): a ticket left Resolved for the whole reopen window is
+     * closed on the customer's behalf, with a system note and a bell to the customer side.
+     * Returns false when the ticket was no longer eligible (reopened or closed in the meantime).
+     */
+    @Transactional
+    public boolean autoClose(Long id, LocalDateTime now) {
+        Ticket t = tickets.findById(id).orElse(null);
+        if (t == null || t.getStatus() != TicketStatus.RESOLVED || !TicketTransitions.reopenExpired(t.getResolvedAt(), now)) {
+            return false;
+        }
+        t.setStatus(TicketStatus.CLOSED);
+        t.setClosedAt(now);
+        tickets.save(t);
+        system(t, "Closed automatically — resolved " + TicketTransitions.REOPEN_WINDOW_DAYS + " days ago with no reply from the customer.");
+        audit.event("TICKET_AUTO_CLOSED", "#" + id + " · RESOLVED -> CLOSED");
+        for (User c : customerContacts(t)) {
+            notifications.notify(c, NotificationType.TICKET_CLOSED,
+                "Ticket closed", "Ticket #" + t.getId() + " \"" + t.getTitle() + "\" was closed automatically after "
+                    + TicketTransitions.REOPEN_WINDOW_DAYS + " days as resolved.", t.getId());
+        }
+        return true;
+    }
+
+    private void notifyResolved(Ticket t, User actor) {
+        for (User c : customerContacts(t)) {
+            notifications.notifyUnlessSelf(c, actor, NotificationType.TICKET_RESOLVED,
+                "Ticket resolved", "Ticket #" + t.getId() + " \"" + t.getTitle() + "\" has been marked resolved.", t.getId());
+        }
+        // The customer has to act now (confirm or reopen), so this one is also an email.
+        User requester = activeOrNull(t.getRequester());
+        if (requester != null) {
+            mailUnlessSelf(requester, actor, requester.isNotifyOnResolve(),
+                "Ticket #" + t.getId() + " resolved — " + mail.appName(),
+                "Hi " + requester.getFirstName() + ",\n\n"
+                + "Your ticket has been marked resolved:\n\n"
+                + "#" + t.getId() + " — " + t.getTitle() + "\n\n"
+                + "If it's fixed, please close it. If not, reopen it within " + TicketTransitions.REOPEN_WINDOW_DAYS
+                + " days and we'll pick it up again. It closes automatically after that.\n\n"
+                + "View it here:\n" + mail.ticketLink(t.getId()) + "\n");
+        }
+    }
+
+    private void notifyClosed(Ticket t, User actor) {
+        for (User c : customerContacts(t)) {
+            notifications.notifyUnlessSelf(c, actor, NotificationType.TICKET_CLOSED,
+                "Ticket closed", "Ticket #" + t.getId() + " \"" + t.getTitle() + "\" has been closed.", t.getId());
+        }
+    }
+
+    /** When the ticket was finished: closedAt for a closed ticket, resolvedAt for a resolved one, else null. */
+    private static LocalDateTime finishedAt(Ticket t) {
+        return switch (t.getStatus()) {
+            case CLOSED -> t.getClosedAt();
+            case RESOLVED -> t.getResolvedAt();
+            default -> null;
+        };
+    }
+
+    private void restartClockOnReopen(Ticket t) {
+        // Reopening starts a NEW clock, and it has to, because the old one is already spent:
+        // clearing resolvedAt without re-stamping left the ticket permanently past a deadline
+        // set weeks ago, so the SLA badge read BREACHED for ever no matter how fast it was
+        // then handled. The breach stamps go with it — they exist only to escalate a breach
+        // once, and this is a new engagement, not the old one still running.
+        //
+        // The trade-off is explicit: a reopen does NOT count as having missed the original
+        // resolution SLA. If you want the opposite, drop this block and the ticket keeps its
+        // old deadlines — but then re-stamp them somewhere, or every reopen reads as breached.
+        t.setResponseBreachedAt(null);
+        t.setResolutionBreachedAt(null);
+        t.setFirstResponseAt(null);
+        // Hold time belongs to the clock it paused; a new clock starts with none.
+        t.setSlaPausedMinutes(0);
+        startSlaClock(t);
     }
 
     /**
@@ -552,9 +616,7 @@ public class TicketService {
     public TicketResponse changeRequester(User actor, Long id, Long requesterId) {
         requireStaff(actor);
         Ticket t = loadAccessible(actor, id);
-        if (t.getStatus() == TicketStatus.CLOSED) {
-            throw new BusinessRuleException("This ticket is closed. Reopen it to change the requester.");
-        }
+        requireStaffEditable(t);
         User next = requesterId == null ? null : requesterFor(t.getCompany(), requesterId);
         User cur = t.getRequester();
         Long curId = cur == null ? null : cur.getId();
@@ -584,6 +646,7 @@ public class TicketService {
     public TicketResponse setPriority(User actor, Long id, TicketPriority next) {
         requireStaff(actor);
         Ticket t = loadAccessible(actor, id);
+        requireStaffEditable(t);
         TicketPriority cur = t.getPriority();
         if (cur == next) return get(actor, id);
 
@@ -618,6 +681,7 @@ public class TicketService {
     public TicketResponse assign(User actor, Long id, Long assigneeId) {
         requireStaff(actor);
         Ticket t = loadAccessible(actor, id);
+        requireStaffEditable(t);
         if (assigneeId == null) {
             t.setAssignee(null);
             system(t, actor.getFirstName() + " removed the assignee.");
@@ -668,7 +732,7 @@ public class TicketService {
             // Email only the requester — on a company-level ticket the admins get the bell, not a mail each time.
             User requester = activeOrNull(t.getRequester());
             if (requester != null) {
-                mailUnlessSelf(requester, actor, true,
+                mailUnlessSelf(requester, actor, requester.isNotifyOnAssign(),
                     "An engineer has been assigned to your ticket — " + mail.appName(),
                     "Hi " + requester.getFirstName() + ",\n\n"
                     + t.getAssignee().getFirstName() + " " + t.getAssignee().getLastName()
@@ -684,6 +748,17 @@ public class TicketService {
     public TicketResponse comment(User actor, Long id, CommentRequest req) {
         Ticket t = loadAccessible(actor, id);
         if (t.getStatus() == TicketStatus.CLOSED) throw new BusinessRuleException("This ticket is closed. Reopen it to comment.");
+        boolean staff = isStaff(actor);
+        // Resolved: staff may still add internal notes; the next public word is the customer's.
+        if (staff && !req.isInternal() && !TicketTransitions.staffCanEdit(t.getStatus())) {
+            throw new BusinessRuleException("This ticket is resolved. Only the customer can reopen it — you can still add an internal note.");
+        }
+        // A customer replying on a resolved ticket is saying it isn't fixed: that reopens it.
+        boolean reopenedByReply = !staff && t.getStatus() == TicketStatus.RESOLVED;
+        if (reopenedByReply && TicketTransitions.reopenExpired(t.getResolvedAt(), LocalDateTime.now())) {
+            throw new BusinessRuleException("This ticket was resolved more than " + TicketTransitions.REOPEN_WINDOW_DAYS
+                + " days ago and can no longer be reopened. Please raise a new ticket.");
+        }
 
         TicketComment c = new TicketComment();
         c.setTicket(t);
@@ -703,6 +778,16 @@ public class TicketService {
         // Only this reason ends by itself — a customer reply doesn't produce a spare part.
         boolean resumedByReply = !isStaff(actor) && !c.isInternal()
             && t.getStatus() == TicketStatus.ON_HOLD && t.getHoldReason() == HoldReason.CUSTOMER_REPLY;
+        if (reopenedByReply) {
+            TicketStatus back = t.getAssignee() != null ? TicketStatus.IN_PROGRESS : TicketStatus.OPEN;
+            t.setStatus(back);
+            t.setResolvedAt(null);
+            t.setClosedAt(null);
+            restartClockOnReopen(t);
+            tickets.save(t);
+            system(t, "Reopened — " + actor.getFirstName() + " replied after it was resolved. SLA deadlines restarted from now.");
+            audit.event("TICKET_STATUS", "#" + id + " · RESOLVED -> " + back + " · customer reply · SLA restarted");
+        }
         if (resumedByReply) {
             long shifted = releaseHold(t, LocalDateTime.now());
             t.setStatus(TicketStatus.IN_PROGRESS);
@@ -713,7 +798,11 @@ public class TicketService {
 
         if (!c.isInternal()) {
             for (User recipient : replyRecipients(actor, t)) {
-                if (resumedByReply) {
+                if (reopenedByReply) {
+                    notifications.notifyUnlessSelf(recipient, actor, NotificationType.TICKET_REPLY,
+                        "Customer replied — ticket reopened", actor.getFirstName() + " replied to resolved ticket #" + t.getId()
+                            + " \"" + t.getTitle() + "\", so it has been reopened.", t.getId());
+                } else if (resumedByReply) {
                     notifications.notifyUnlessSelf(recipient, actor, NotificationType.TICKET_RESUMED,
                         "Customer replied — ticket resumed", actor.getFirstName() + " replied to ticket #" + t.getId() + " \"" + t.getTitle()
                             + "\". It was on hold waiting for them and is back In Progress.", t.getId());
@@ -723,8 +812,20 @@ public class TicketService {
                 }
             }
 
+            // A staff reply: email the requester, if they asked for it ("Support replies to my ticket").
+            if (staff) {
+                User requester = activeOrNull(t.getRequester());
+                if (requester != null) {
+                    mailUnlessSelf(requester, actor, requester.isNotifyOnReply(),
+                        "New reply on your ticket #" + t.getId() + " — " + mail.appName(),
+                        "Hi " + requester.getFirstName() + ",\n\n"
+                        + actor.getFirstName() + " from the support team replied to your ticket:\n\n"
+                        + "#" + t.getId() + " — " + t.getTitle() + "\n\n"
+                        + c.getBody() + "\n\n"
+                        + "Reply here:\n" + mail.ticketLink(t.getId()) + "\n");
+                }
+            }
             // A customer replying is the case an engineer can't afford to miss — mail it.
-            // (Staff replies already reach the customer through the assignment/resolution mails.)
             if (!isStaff(actor)) {
                 User engineer = t.getAssignee() != null ? t.getAssignee() : activeOrNull(t.getCompany().getMainEngineer());
                 mailUnlessSelf(engineer, actor, engineer != null && engineer.isNotifyOnReply(),
@@ -735,6 +836,7 @@ public class TicketService {
                     + "#" + t.getId() + " — " + t.getTitle() + "\n\n"
                     + c.getBody() + "\n\n"
                     + (resumedByReply ? "The ticket was on hold waiting for this reply and is back In Progress.\n\n" : "")
+                    + (reopenedByReply ? "The ticket was resolved; this reply has reopened it.\n\n" : "")
                     + "Reply here:\n" + mail.ticketLink(t.getId()) + "\n");
             }
         }
@@ -833,6 +935,7 @@ public class TicketService {
     public TicketResponse attach(User actor, Long id, MultipartFile file) {
         Ticket t = loadAccessible(actor, id);
         if (t.getStatus() == TicketStatus.CLOSED) throw new BusinessRuleException("This ticket is closed.");
+        if (isStaff(actor)) requireStaffEditable(t);
         if (media.listFor(MediaKind.TICKET_ATTACHMENT, id).size() >= mediaCfg.getMaxAttachmentsPerTicket()) {
             throw new BusinessRuleException("This ticket already has the maximum of " + mediaCfg.getMaxAttachmentsPerTicket() + " attachments");
         }
@@ -847,6 +950,7 @@ public class TicketService {
     public void removeAttachment(User actor, Long id, String mediaId) {
         Ticket t = loadAccessible(actor, id);
         if (t.getStatus() == TicketStatus.CLOSED) throw new BusinessRuleException("This ticket is closed.");
+        if (isStaff(actor)) requireStaffEditable(t);
         MediaFile m = media.get(mediaId);
         if (m.getKind() != MediaKind.TICKET_ATTACHMENT || !m.getOwnerId().equals(t.getId())) {
             throw new ResourceNotFoundException("File not found");
@@ -929,13 +1033,35 @@ public class TicketService {
         if (!isStaff(u)) throw new AccessDeniedException("Forbidden");
     }
 
+    /** Resolved and closed tickets are read-only for staff (only internal notes are still allowed). */
+    private static void requireStaffEditable(Ticket t) {
+        if (!TicketTransitions.staffCanEdit(t.getStatus())) {
+            throw new BusinessRuleException("This ticket is " + label(t.getStatus()).toLowerCase(java.util.Locale.ROOT)
+                + " and can't be changed. Only the customer can reopen it.");
+        }
+    }
+
+    /** A company member (not Company Admin): sees only their own tickets. */
+    private static boolean isMember(User u) {
+        return u.getRole() == Roles.CUSTOMER;
+    }
+
     private boolean hasAccess(User actor, Ticket t) {
         if (actor.getRole() == Roles.ADMIN) return true;
         if (actor.getRole() == Roles.ENGINEER) {
             List<Long> scope = engineerScope(actor);
             return scope == null || scope.contains(t.getCompany().getId());
         }
-        return actor.getCompany() != null && actor.getCompany().getId().equals(t.getCompany().getId());
+        if (!actor.getRole().isCustomerSide()) return false;
+        if (actor.getCompany() == null || !actor.getCompany().getId().equals(t.getCompany().getId())) return false;
+        return !isMember(actor) || isOwnTicket(actor, t);
+    }
+
+    /** Raised by this user, or raised for them (requester). */
+    private static boolean isOwnTicket(User actor, Ticket t) {
+        Long me = actor.getId();
+        return (t.getCreatedBy() != null && me.equals(t.getCreatedBy().getId()))
+            || (t.getRequester() != null && me.equals(t.getRequester().getId()));
     }
 
     private Ticket load(Long id) {

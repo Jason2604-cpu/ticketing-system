@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, Pencil, Plus } from 'lucide-react'
+import { Building2, Plus } from 'lucide-react'
 import { Topbar } from '../../components/layout/Topbar'
 import { Page } from '../../components/layout/AppShell'
 import { Card } from '../../components/ui/Card'
@@ -24,19 +24,23 @@ export default function CompaniesPage() {
 
   return (
     <>
-      <Topbar title="Company Management" subtitle="Konoha HelpDesk · Service Provider Admin" newTicket={!isAdmin}
+      <Topbar title="Company Management" subtitle={isAdmin ? 'Konoha HelpDesk · Service Provider Admin' : 'Companies you support'} newTicket={!isAdmin}
         actions={isAdmin && <Link to="/companies/new"><Button><Plus size={16} /> Add Company</Button></Link>} />
       <Page>
         <Card className="overflow-hidden">
           <Table>
-            <thead className="bg-gray-50/60"><tr><Th>Company</Th><Th>Plan</Th><Th>Client Limit</Th><Th>Assigned Engineers</Th><Th>Company Admin</Th><Th></Th></tr></thead>
+            <thead className="bg-gray-50/60"><tr><Th>Company</Th><Th>Plan</Th><Th>Client Limit</Th><Th>Assigned Engineers</Th><Th>Company Admin</Th></tr></thead>
             <tbody>
               {companies.data?.map((c) => (
                 <Tr key={c.id} onClick={() => navigate(`/companies/${c.id}`)}>
                   <Td>
                     <div className="flex items-center gap-3">
                       <CompanyMark name={c.name} src={api.mediaUrl(c.logoUrl)} />
-                      <div><p className="font-medium">{c.name}</p><p className="text-xs text-muted">{c.contactEmail ?? '—'}</p></div>
+                      <div>
+                        {/* A real link, so the list works with the keyboard too (a row click can't be reached with Tab). */}
+                        <Link to={`/companies/${c.id}`} onClick={(e) => e.stopPropagation()} className="font-medium hover:underline">{c.name}</Link>
+                        <p className="text-xs text-muted">{c.contactEmail ?? '—'}</p>
+                      </div>
                     </div>
                   </Td>
                   <Td>{c.planName ? <GenericBadge tone={planTone(c.planName)}>{c.planName}</GenericBadge> : <span className="text-gray-400">—</span>}</Td>
@@ -58,9 +62,6 @@ export default function CompaniesPage() {
                   </Td>
                   <Td>
                     {c.companyAdmin ? <div><p className="font-medium">{c.companyAdmin.firstName} {c.companyAdmin.lastName}</p><p className="text-xs text-muted">{c.companyAdmin.email}</p></div> : <span className="italic text-gray-400">No admin yet</span>}
-                  </Td>
-                  <Td className="text-right">
-                    <Link to={`/companies/${c.id}`} onClick={(e) => e.stopPropagation()} className="inline-block rounded-md p-1.5 text-muted hover:bg-gray-100 hover:text-ink" aria-label="Open"><Pencil size={15} /></Link>
                   </Td>
                 </Tr>
               ))}

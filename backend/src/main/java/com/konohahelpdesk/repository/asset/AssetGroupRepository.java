@@ -6,7 +6,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,13 +33,6 @@ public interface AssetGroupRepository extends JpaRepository<AssetGroup, Long> {
         """)
     Optional<AssetGroup> findDetailById(@Param("id") Long id);
 
-    @Query("""
-        select distinct g from AssetGroup g
-        left join fetch g.company
-        left join fetch g.assets
-        where g.id in :ids
-        """)
-    List<AssetGroup> findAllWithAssets(@Param("ids") Collection<Long> ids);
 
     /** The groups a contract covers, members included. Used by the contract detail response. */
     @Query("""

@@ -28,6 +28,10 @@ import type { AutomationRunStatus, AutomationSettings } from '../../types'
  * locked it). Staff pick a company; an Admin can change anything including the lock, an Engineer
  * can look but not touch. The backend enforces all of it — the disabled controls here only explain it.
  */
+
+/** Prepended to the preview HTML: links look the same but don't react (see the iframe below). */
+const PREVIEW_NO_LINKS = '<style>a{pointer-events:none!important;cursor:default!important}</style>'
+
 export default function AutomationPage() {
   const { user, hasRole } = useAuth()
   const isStaff = hasRole('ADMIN', 'ENGINEER')
@@ -244,8 +248,11 @@ function MonthlySummaryCard({ s }: { s: AutomationSettings }) {
               <div className="text-sm text-muted">
                 {preview.data.recipients.length ? `Would be sent to ${preview.data.recipients.join(', ')}` : 'No recipients right now, so nothing would be sent.'}
               </div>
-              {/* Sandboxed with no permissions: the email HTML is server-built, but it is still rendered as a foreign document. */}
-              <iframe title="Monthly summary preview" sandbox="" srcDoc={preview.data.html} className="h-[560px] w-full rounded-lg border border-line bg-white" />
+              {/* Sandboxed with no permissions: the email HTML is server-built, but it is still rendered as a foreign document.
+                  Links are switched off here: clicking one would load the app inside the frame, which the app refuses
+                  (X-Frame-Options: DENY) — "refused to connect". They work in the real email. */}
+              <iframe title="Monthly summary preview" sandbox="" srcDoc={PREVIEW_NO_LINKS + preview.data.html} className="h-[560px] w-full rounded-lg border border-line bg-white" />
+              <p className="mt-2 text-xs text-muted">Links are turned off in the preview — they work in the real email.</p>
             </div>
           )}
       </Modal>

@@ -27,9 +27,4 @@ public enum ContractFrequency {
 
     /** Months between consecutive visits. 0 for ONE_OFF, which only ever generates one. */
     public int getMonths() { return months; }
-
-    /** How many visits fit in a 12-month term — the sensible default occurrence count. */
-    public int defaultOccurrences() {
-        return months == 0 ? 1 : 12 / months;
-    }
 }

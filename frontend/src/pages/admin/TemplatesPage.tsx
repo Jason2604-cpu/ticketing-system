@@ -12,6 +12,7 @@ import { MultiSelectMenu } from '../../components/ui/MultiSelectMenu'
 import { GenericBadge } from '../../components/ui/Badge'
 import { Alert, EmptyState } from '../../components/ui/Misc'
 import { useToast } from '../../components/ui/useToast'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { templatesApi } from '../../api/templates'
 import { companiesApi } from '../../api/companies'
 import { errorMessage } from '../../lib/api'
@@ -53,6 +54,7 @@ const blank = (kind: TemplateKind): TemplateRequest => ({
 export default function TemplatesPage() {
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const [tab, setTab] = useState<TemplateKind>('TICKET')
   const [editing, setEditing] = useState<TicketTemplate | 'new' | null>(null)
 
@@ -123,7 +125,7 @@ export default function TemplatesPage() {
                       <button
                         className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600"
                         aria-label="Delete"
-                        onClick={() => confirm(`Delete "${t.name}"? Tickets already raised from it are unaffected.`) && remove.mutate(t)}
+                        onClick={() => void confirm({ title: 'Delete template', message: `Delete "${t.name}"? Tickets already raised from it are unaffected.`, confirmLabel: 'Delete', tone: 'danger' }).then((ok) => ok && remove.mutate(t))}
                       >
                         <Trash2 size={15} />
                       </button>

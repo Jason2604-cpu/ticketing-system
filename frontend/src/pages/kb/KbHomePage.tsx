@@ -85,7 +85,7 @@ export default function KbHomePage() {
   if (!hasKb) {
     return (
       <>
-        <Topbar title={title} search={false} />
+        <Topbar title={title} search={false} newTicket={isCustomer} />
         <Page>
           <Card>
             <CardBody>
@@ -113,6 +113,8 @@ export default function KbHomePage() {
         title={title}
         subtitle={isCustomer ? 'Answers to common questions — try here before raising a ticket' : 'Published articles: what staff, and for Public ones customers, can read'}
         search={false}
+        // Staff come here to read or manage articles; New Ticket is the customer's next step.
+        newTicket={isCustomer}
         actions={isWriter ? <Link to="/admin/kb"><Button variant="secondary"><PenSquare size={16} /> Manage articles</Button></Link> : undefined}
       />
       <Page>

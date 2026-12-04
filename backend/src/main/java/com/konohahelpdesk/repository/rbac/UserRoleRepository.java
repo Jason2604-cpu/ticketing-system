@@ -10,11 +10,9 @@ import java.util.List;
 @Repository
 public interface UserRoleRepository extends JpaRepository<UserRole, Long> {
 
-    List<UserRole> findByUserId(Long userId);
-
     /**
      * The roles granted to a user, with their privileges, in one query — what JwtCookieFilter needs
-     * on EVERY request. findByUserId would also reload the user (and its company graph) per row.
+     * on EVERY request. A derived findByUserId would also reload the user (and its company graph) per row.
      */
     @org.springframework.data.jpa.repository.Query(
         "select r from UserRole ur join ur.role r left join fetch r.privileges where ur.user.id = :userId")
@@ -28,7 +26,5 @@ public interface UserRoleRepository extends JpaRepository<UserRole, Long> {
     List<UserRole> findByUserIdAndRole_Custom(Long userId, boolean custom);
 
     List<UserRole> findByUserIdInAndRole_Custom(Collection<Long> userIds, boolean custom);
-
-    void deleteByUserIdAndRole_Custom(Long userId, boolean custom);
 
     void deleteByRoleId(Long roleId);}

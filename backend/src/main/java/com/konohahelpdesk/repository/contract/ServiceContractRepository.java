@@ -46,8 +46,6 @@ public interface ServiceContractRepository extends JpaRepository<ServiceContract
         """)
     Optional<ServiceContract> findDetailById(@Param("id") Long id);
 
-    List<ServiceContract> findByCompanyIdOrderByEndDateAsc(Long companyId);
-
     /** Contracts that list this asset individually — guards asset delete / company moves. */
     @Query("select count(c) from ServiceContract c join c.assets a where a.id = :assetId")
     long countCoveringAsset(@Param("assetId") Long assetId);

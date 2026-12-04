@@ -50,7 +50,7 @@ export default function KbArticlePage() {
     const status = isApiError(article.error) ? article.error.status : 0
     return (
       <>
-        <Topbar title={homeLabel} search={false} />
+        <Topbar title={homeLabel} search={false} newTicket={isCustomer} />
         <Page>
           <div className="mx-auto max-w-3xl space-y-4">
             {back}
@@ -79,6 +79,8 @@ export default function KbArticlePage() {
       <Topbar
         title={homeLabel}
         search={false}
+        // Staff come here to read or manage articles; New Ticket is the customer's next step.
+        newTicket={isCustomer}
         actions={a && isWriter && a.canEdit ? (
           <Link to={`/admin/kb/${a.id}/edit`}><Button variant="secondary"><SquarePen size={16} /> Edit</Button></Link>
         ) : undefined}

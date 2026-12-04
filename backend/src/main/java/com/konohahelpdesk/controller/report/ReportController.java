@@ -19,14 +19,14 @@ import java.time.LocalDate;
  * Ticket reporting over a date range.
  *
  * Access is decided inside {@link ReportService#build}: staff see any company (or all of them),
- * a customer only their own and only when their plan carries the REPORTING feature — so a
+ * a Company Admin only their own company and only when their plan carries the REPORTING feature — so a
  * Starter customer typing the URL gets a 403 rather than a page of someone else's numbers.
  */
 @RestController
 @RequestMapping("/api/reports")
-// Not for the Default employee role (STAFF): tickets and reports are engineer/admin/customer work,
-// and the service code scopes everything by those roles. Method-level @PreAuthorize below overrides.
-@PreAuthorize("hasAnyRole('ADMIN','ENGINEER','CUSTOMER_ADMIN','CUSTOMER')")
+// Not for the Default employee role (STAFF) or company members (CUSTOMER): reports are staff and
+// Company Admin work, and the service code scopes everything by those roles.
+@PreAuthorize("hasAnyRole('ADMIN','ENGINEER','CUSTOMER_ADMIN')")
 public class ReportController {
 
     private final ReportService reports;

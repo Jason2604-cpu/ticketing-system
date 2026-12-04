@@ -8,7 +8,6 @@ import com.konohahelpdesk.exception.ResourceNotFoundException;
 import com.konohahelpdesk.model.company.Company;
 import com.konohahelpdesk.model.template.TemplateKind;
 import com.konohahelpdesk.model.template.TicketTemplate;
-import com.konohahelpdesk.model.user.Roles;
 import com.konohahelpdesk.model.user.User;
 import com.konohahelpdesk.repository.company.CompanyRepository;
 import com.konohahelpdesk.repository.template.TicketTemplateRepository;

@@ -6,10 +6,8 @@ import { notificationsApi } from '../../api/notifications'
 import { timeAgo } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import type { AppNotification } from '../../types'
-
-/** Where a notification opens: its own in-app link (Knowledge Base, contracts), else its ticket. */
-const targetOf = (n: AppNotification) =>
-  n.link?.startsWith('/') ? n.link : n.ticketId ? `/tickets/${n.ticketId}` : null
+import { notificationTarget as targetOf } from '../../lib/notificationTarget'
+import { useAuth } from '../../auth/useAuth'
 
 /** Reload-free notifications: polls the backend and pops a real browser notification for anything new. */
 export function NotificationBell() {
@@ -18,6 +16,9 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const seen = useRef<Set<number> | null>(null) // null = not primed yet (first load shouldn't re-notify old items)
+  // Pop-ups only when the user switched "Browser notifications" on in their settings (off by default).
+  const { user } = useAuth()
+  const browserPopups = !!user?.notifications?.browser
 
   const { data = [] } = useQuery({ queryKey: ['notifications'], queryFn: notificationsApi.list, refetchInterval: 20_000 })
   const unread = data.filter((n) => !n.read).length
@@ -45,20 +46,16 @@ export function NotificationBell() {
     }
     for (const n of fresh) {
       seen.current.add(n.id)
-      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      if (browserPopups && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
         const browserNotif = new Notification(n.title, { body: n.body, tag: `ticket-notif-${n.id}` })
         browserNotif.onclick = () => { window.focus(); const to = targetOf(n); if (to) navigate(to) }
       }
     }
     for (const n of data) seen.current.add(n.id)
-  }, [data, navigate, qc])
+  }, [data, navigate, qc, browserPopups])
 
-  const toggle = () => {
-    if (!open && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-      void Notification.requestPermission()
-    }
-    setOpen((o) => !o)
-  }
+  // The browser permission prompt is asked from Settings, when the user switches pop-ups on.
+  const toggle = () => setOpen((o) => !o)
 
   const openItem = (n: AppNotification) => {
     if (!n.read) markRead.mutate(n.id)

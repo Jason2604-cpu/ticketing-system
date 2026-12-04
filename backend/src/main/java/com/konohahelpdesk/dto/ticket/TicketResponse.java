@@ -53,6 +53,8 @@ public class TicketResponse {
     private long commentCount;
     private List<Comment> comments;
     private List<Attachment> attachments;
+    /** Detail view only: the statuses this caller may pick (TicketTransitions), current one included. */
+    private List<TicketStatus> allowedStatuses;
 
     public record Person(Long id, String firstName, String lastName, String photoUrl) {
         public static Person of(User u) {
@@ -167,6 +169,9 @@ public class TicketResponse {
         this.responseSla = response;
         this.resolutionSla = resolution;
     }
+
+    public List<TicketStatus> getAllowedStatuses() { return allowedStatuses; }
+    public void setAllowedStatuses(List<TicketStatus> allowedStatuses) { this.allowedStatuses = allowedStatuses; }
 
     public SlaState getResponseSla() { return responseSla; }
     public SlaState getResolutionSla() { return resolutionSla; }

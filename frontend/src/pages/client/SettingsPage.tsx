@@ -255,23 +255,39 @@ function ChannelRow({ title, sub, checked, onChange }: { title: string; sub: str
 }
 
 function NotificationsTab() {
-  const { user, refresh } = useAuth()
+  const { user, refresh, hasRole } = useAuth()
+  const isStaff = hasRole('ADMIN', 'ENGINEER', 'STAFF')
   const toast = useToast()
-  const [prefs, setPrefs] = useState<NotificationPreferences>(user?.notifications ?? { email: true, browser: false, onAssign: true, onReply: true, onResolve: true })
+  const [prefs, setPrefs] = useState<NotificationPreferences>(user?.notifications ?? { email: true, browser: false, onAssign: true, onReply: true, onResolve: true, onSlaBreach: true })
   const save = useMutation({ mutationFn: () => profileApi.updateNotifications(prefs), onSuccess: async () => { await refresh(); toast('Preferences saved') }, onError: (e) => toast(errorMessage(e), 'error') })
   return (
     <SectionCard title="Notifications" subtitle="Choose how you want to be notified">
       <p className="text-sm font-medium">Delivery Channels</p>
       <div className="divide-y divide-line">
         <ChannelRow title="Email notifications" sub={`Receive updates at ${user?.email}`} checked={prefs.email} onChange={(v) => setPrefs({ ...prefs, email: v })} />
-        <ChannelRow title="Browser notifications" sub="Push notifications in your browser" checked={prefs.browser} onChange={(v) => setPrefs({ ...prefs, browser: v })} />
+        <ChannelRow title="Browser notifications" sub="Pop-ups from this browser while the app is open" checked={prefs.browser}
+          onChange={(v) => {
+            setPrefs({ ...prefs, browser: v })
+            // Ask the browser once, when the user switches it on (a click, so the prompt is allowed).
+            if (v && typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission()
+          }} />
       </div>
-      <p className="mt-4 text-sm font-medium">Notify me when…</p>
-      <div className="mt-2 flex flex-col gap-2">
-        <Checkbox label="A ticket is assigned to an engineer" checked={prefs.onAssign} onChange={(e) => setPrefs({ ...prefs, onAssign: e.target.checked })} />
-        <Checkbox label="Support replies to my ticket" checked={prefs.onReply} onChange={(e) => setPrefs({ ...prefs, onReply: e.target.checked })} />
-        <Checkbox label="My ticket is resolved or closed" checked={prefs.onResolve} onChange={(e) => setPrefs({ ...prefs, onResolve: e.target.checked })} />
-      </div>
+      <p className="mt-4 text-sm font-medium">Email me when…</p>
+      {/* Each box switches one email the backend really sends (TicketService / SlaBreachRecorder). */}
+      {isStaff ? (
+        <div className="mt-2 flex flex-col gap-2">
+          <Checkbox label="A ticket is assigned to me" checked={prefs.onAssign} onChange={(e) => setPrefs({ ...prefs, onAssign: e.target.checked })} />
+          <Checkbox label="A customer replies on my ticket" checked={prefs.onReply} onChange={(e) => setPrefs({ ...prefs, onReply: e.target.checked })} />
+          <Checkbox label="An SLA deadline is missed on my ticket" checked={prefs.onSlaBreach ?? true} onChange={(e) => setPrefs({ ...prefs, onSlaBreach: e.target.checked })} />
+        </div>
+      ) : (
+        <div className="mt-2 flex flex-col gap-2">
+          <Checkbox label="An engineer is assigned to my ticket" checked={prefs.onAssign} onChange={(e) => setPrefs({ ...prefs, onAssign: e.target.checked })} />
+          <Checkbox label="Support replies to my ticket" checked={prefs.onReply} onChange={(e) => setPrefs({ ...prefs, onReply: e.target.checked })} />
+          <Checkbox label="My ticket is resolved (so I can confirm or reopen it)" checked={prefs.onResolve} onChange={(e) => setPrefs({ ...prefs, onResolve: e.target.checked })} />
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted">The bell in the app always shows every update.</p>
       <div className="mt-5 flex justify-end"><Button onClick={() => save.mutate()} loading={save.isPending}><Save size={16} /> Save Preferences</Button></div>
     </SectionCard>
   )

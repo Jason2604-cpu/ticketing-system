@@ -80,6 +80,7 @@ public class User {
     @Column(name = "notify_on_assign", nullable = false, columnDefinition = "boolean not null default true") private boolean notifyOnAssign = true;
     @Column(name = "notify_on_reply", nullable = false, columnDefinition = "boolean not null default true") private boolean notifyOnReply = true;
     @Column(name = "notify_on_resolve", nullable = false, columnDefinition = "boolean not null default true") private boolean notifyOnResolve = true;
+    @Column(name = "notify_on_sla_breach", nullable = false, columnDefinition = "boolean not null default true") private boolean notifyOnSlaBreach = true;
 
     @Column(updatable = false)
     private LocalDateTime createdAt;
@@ -190,6 +191,8 @@ public class User {
     public void setNotifyOnReply(boolean v) { this.notifyOnReply = v; }
     public boolean isNotifyOnResolve() { return notifyOnResolve; }
     public void setNotifyOnResolve(boolean v) { this.notifyOnResolve = v; }
+    public boolean isNotifyOnSlaBreach() { return notifyOnSlaBreach; }
+    public void setNotifyOnSlaBreach(boolean v) { this.notifyOnSlaBreach = v; }
 
     public void setPhotoId(String photoId) {
         this.photoId = photoId;

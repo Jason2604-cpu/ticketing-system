@@ -14,6 +14,7 @@ import { GenericBadge } from '../../components/ui/Badge'
 import { Alert, EmptyState, ProgressBar } from '../../components/ui/Misc'
 import { Table, Td, Th, Tr } from '../../components/ui/Table'
 import { useToast } from '../../components/ui/useToast'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { contractsApi } from '../../api/contracts'
 import { api, errorMessage } from '../../lib/api'
 import { formatBytes, formatDateOnly } from '../../lib/format'
@@ -34,6 +35,7 @@ export default function ContractDetailPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const [editing, setEditing] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -104,7 +106,7 @@ export default function ContractDetailPage() {
             <Button
               variant="danger"
               loading={remove.isPending}
-              onClick={() => confirm(`Delete "${c.name}"? Its schedule and attached documents go with it. Tickets already raised are kept.`) && remove.mutate()}
+              onClick={() => void confirm({ title: 'Delete contract', message: `Delete "${c.name}"? Its schedule and attached documents go with it. Tickets already raised are kept.`, confirmLabel: 'Delete', tone: 'danger' }).then((ok) => ok && remove.mutate())}
             >
               <Trash2 size={15} /> Delete
             </Button>
@@ -125,7 +127,7 @@ export default function ContractDetailPage() {
                 title={<span className="flex items-center gap-2"><CalendarClock size={16} /> Schedule</span>}
                 action={
                   <Button size="sm" variant="secondary" loading={regenerate.isPending}
-                    onClick={() => confirm('Rebuild the schedule from the contract dates? Completed, skipped and already-ticketed visits are kept; the rest are replaced.') && regenerate.mutate()}>
+                    onClick={() => void confirm({ title: 'Rebuild schedule', message: 'Rebuild the schedule from the contract dates? Completed, skipped and already-ticketed visits are kept; the rest are replaced.', confirmLabel: 'Rebuild' }).then((ok) => ok && regenerate.mutate())}>
                     <RefreshCw size={14} /> Rebuild
                   </Button>
                 }
@@ -196,7 +198,7 @@ export default function ContractDetailPage() {
                         <button
                           className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600"
                           aria-label={`Remove ${d.name}`}
-                          onClick={() => confirm(`Remove "${d.name}"?`) && removeDoc.mutate(d.id)}
+                          onClick={() => void confirm({ title: 'Remove document', message: `Remove "${d.name}"?`, confirmLabel: 'Remove', tone: 'danger' }).then((ok) => ok && removeDoc.mutate(d.id))}
                         >
                           <Trash2 size={15} />
                         </button>

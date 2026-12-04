@@ -89,8 +89,8 @@ public class MonthlySummaryBuilder {
         b.append("Tickets raised:    ").append(t.getCreated()).append("  (").append(delta(t.getCreated(), prev.getTotals().getCreated(), prevLabel)).append(")\n");
         b.append("Tickets resolved:  ").append(t.getResolved()).append("\n");
         b.append("Still open now:    ").append(openNow).append("\n");
-        b.append("Avg first response: ").append(hours(t.getAvgFirstResponseHours(), t.getCreated())).append(" (working hours)\n");
-        b.append("Avg resolution:     ").append(hours(t.getAvgResolutionHours(), t.getResolved())).append(" (working hours)\n");
+        b.append("Avg first response: ").append(duration(t.getAvgFirstResponseMinutes(), t.getFirstResponseSampleSize())).append(" (working hours)\n");
+        b.append("Avg resolution:     ").append(duration(t.getAvgResolutionMinutes(), t.getResolutionSampleSize())).append(" (working hours)\n");
         ReportResponse.Sla sla = r.getSla();
         b.append("SLA response met:   ").append(pct(sla.getResponseCompliancePct(), sla.getResponseMet() + sla.getResponseMissed())).append("\n");
         b.append("SLA resolution met: ").append(pct(sla.getResolutionCompliancePct(), sla.getResolutionMet() + sla.getResolutionMissed())).append("\n");
@@ -138,8 +138,8 @@ public class MonthlySummaryBuilder {
         // Service levels
         b.append("<tr><td style=\"padding:4px 28px 0;\"><div style=\"font-size:14px;font-weight:600;margin:12px 0 6px;\">Service levels</div>")
          .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"font-size:14px;\">")
-         .append(row("Average first response", hours(t.getAvgFirstResponseHours(), t.getCreated()) + " working hours"))
-         .append(row("Average resolution time", hours(t.getAvgResolutionHours(), t.getResolved()) + " working hours"))
+         .append(row("Average first response", duration(t.getAvgFirstResponseMinutes(), t.getFirstResponseSampleSize()) + " (working hours)"))
+         .append(row("Average resolution time", duration(t.getAvgResolutionMinutes(), t.getResolutionSampleSize()) + " (working hours)"))
          .append(row("Response target met", pct(sla.getResponseCompliancePct(), sla.getResponseMet() + sla.getResponseMissed())))
          .append(row("Resolution target met", pct(sla.getResolutionCompliancePct(), sla.getResolutionMet() + sla.getResolutionMissed())))
          .append("</table></td></tr>");
@@ -194,8 +194,11 @@ public class MonthlySummaryBuilder {
     }
 
     /** "—" rather than a misleading 0.0 when there was nothing to average. */
-    private static String hours(double value, long basis) {
-        return basis == 0 ? "—" : String.format(Locale.ENGLISH, "%.1f h", value);
+    /** Same format as the Reports page: "—" with nothing to average, minutes under an hour, else hours. */
+    static String duration(long minutes, long basis) {
+        if (basis == 0) return "—";
+        if (minutes < 60) return minutes + "m";
+        return String.format(Locale.ENGLISH, "%.1fh", minutes / 60.0);
     }
 
     private static String pct(int pct, long measured) {

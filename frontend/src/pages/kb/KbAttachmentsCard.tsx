@@ -5,6 +5,7 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { GenericBadge } from '../../components/ui/Badge'
 import { useToast } from '../../components/ui/useToast'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { kbApi } from '../../api/kb'
 import { api, errorMessage } from '../../lib/api'
 import { formatBytes } from '../../lib/format'
@@ -24,6 +25,7 @@ export function KbAttachmentsCard({ articleId, canEdit, onUpload, onInsert }: {
 }) {
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const input = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
   const list = useQuery({ queryKey: ['kb', 'manage', 'attachments', articleId], queryFn: () => kbApi.attachments(articleId) })
@@ -70,9 +72,9 @@ export function KbAttachmentsCard({ articleId, canEdit, onUpload, onInsert }: {
                     <button type="button" title="Insert into the article" aria-label={`Insert ${a.name}`} onClick={() => onInsert(attachmentMarkdown(a))}
                       className="rounded-md p-1.5 text-muted hover:bg-gray-100 hover:text-ink"><Plus size={15} /></button>
                     <button type="button" title="Delete" aria-label={`Delete ${a.name}`}
-                      onClick={() => confirm(a.inPublished
+                      onClick={() => void confirm({ title: 'Delete attachment', message: a.inPublished
                         ? `The published version shows "${a.name}". Deleting it breaks that for readers until a version without it is published. Delete anyway?`
-                        : `Delete "${a.name}"?`) && remove.mutate(a)}
+                        : `Delete "${a.name}"?`, confirmLabel: 'Delete', tone: 'danger' }).then((ok) => ok && remove.mutate(a))}
                       className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600"><Trash2 size={15} /></button>
                   </>
                 )}

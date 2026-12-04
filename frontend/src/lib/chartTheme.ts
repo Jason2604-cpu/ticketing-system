@@ -37,8 +37,3 @@ export const tooltipStyle = (t: ReturnType<typeof chartTheme>) => ({
   fontSize: 12,
 })
 
-/**
- * The neutral fill for progress bars — bars that measure usage rather than
- * status, so they should read as "ink on the page", not as a colour with meaning.
- */
-export const neutralBar = () => read('--ink', '#111827')

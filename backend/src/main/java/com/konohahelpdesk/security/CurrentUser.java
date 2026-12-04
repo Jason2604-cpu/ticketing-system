@@ -37,22 +37,6 @@ public class CurrentUser {
             .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "PRIV_MANAGE_CONTRACTS".equals(a.getAuthority()));
     }
 
-    /**
-     * The asset-write counterpart of {@link #canManageContracts()}, for the places the check has
-     * to happen in code rather than on a method — serving an asset document out of /api/media/{id}.
-     *
-     * ENGINEER counts here but not in canManageContracts: contracts are the provider's commercial
-     * record, while maintaining a customer's equipment list is ordinary engineer work.
-     */
-    public boolean canManageAssets() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null) return false;
-        return auth.getAuthorities().stream()
-            .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())
-                        || "ROLE_ENGINEER".equals(a.getAuthority())
-                        || "PRIV_MANAGE_ASSETS".equals(a.getAuthority()));
-    }
-
     /** True when the signed-in user's granted authorities include this one ({@code ROLE_*} or {@code PRIV_*}). */
     public boolean hasAuthority(String authority) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

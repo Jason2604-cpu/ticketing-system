@@ -1,6 +1,5 @@
 package com.konohahelpdesk.config;
 
-import com.konohahelpdesk.model.user.Roles;
 import com.konohahelpdesk.model.user.User;
 import com.konohahelpdesk.repository.user.UserRepository;
 import com.konohahelpdesk.security.AuditLogger;

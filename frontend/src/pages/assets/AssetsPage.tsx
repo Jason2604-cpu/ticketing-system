@@ -34,9 +34,10 @@ export default function AssetsPage() {
   const { companyId: raw } = useParams()
   const companyId = Number(raw)
   const navigate = useNavigate()
-  const [creating, setCreating] = useState(false)
   // The tab lives in the URL so "back" from a group's page lands on the groups list again.
   const [params, setParams] = useSearchParams()
+  // "?new=1" (the company page's "+ Add asset") opens the Add form straight away.
+  const [creating, setCreating] = useState(() => params.get('new') === '1')
   const tab: 'assets' | 'groups' = params.get('tab') === 'groups' ? 'groups' : 'assets'
   const setTab = (t: 'assets' | 'groups') =>
     setParams(t === 'groups' ? new URLSearchParams({ tab: 'groups' }) : new URLSearchParams(), { replace: true })

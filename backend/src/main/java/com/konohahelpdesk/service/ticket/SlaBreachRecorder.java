@@ -123,7 +123,7 @@ public class SlaBreachRecorder {
 
         for (User recipient : recipients(t)) {
             notifications.notify(recipient, NotificationType.SLA_BREACH, title, body, t.getId());
-            if (recipient.isNotifyEmail() && recipient.getEmail() != null && !recipient.getEmail().isBlank()) {
+            if (recipient.isNotifyEmail() && recipient.isNotifyOnSlaBreach() && recipient.getEmail() != null && !recipient.getEmail().isBlank()) {
                 mail.send(recipient.getEmail(), subject, mailBody);
             }
         }

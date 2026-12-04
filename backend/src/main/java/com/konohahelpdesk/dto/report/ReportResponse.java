@@ -56,6 +56,21 @@ public class ReportResponse {
         public void setAvgResolutionHours(double v) { this.avgResolutionHours = v; }
         public double getAvgFirstResponseHours() { return avgFirstResponseHours; }
         public void setAvgFirstResponseHours(double v) { this.avgFirstResponseHours = v; }
+
+        /** The same averages in whole working minutes, and how many tickets each covers (0 = nothing to average). */
+        private long avgResolutionMinutes;
+        private long resolutionSampleSize;
+        private long avgFirstResponseMinutes;
+        private long firstResponseSampleSize;
+
+        public long getAvgResolutionMinutes() { return avgResolutionMinutes; }
+        public void setAvgResolutionMinutes(long v) { this.avgResolutionMinutes = v; }
+        public long getResolutionSampleSize() { return resolutionSampleSize; }
+        public void setResolutionSampleSize(long v) { this.resolutionSampleSize = v; }
+        public long getAvgFirstResponseMinutes() { return avgFirstResponseMinutes; }
+        public void setAvgFirstResponseMinutes(long v) { this.avgFirstResponseMinutes = v; }
+        public long getFirstResponseSampleSize() { return firstResponseSampleSize; }
+        public void setFirstResponseSampleSize(long v) { this.firstResponseSampleSize = v; }
     }
 
     /** One point on the time series: "2026-09" or "2026-09-04". */

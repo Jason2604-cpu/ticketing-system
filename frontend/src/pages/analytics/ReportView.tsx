@@ -1,3 +1,4 @@
+import { cloneElement, type ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Check, Clock3, RefreshCcw, ShieldCheck, Zap } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -6,9 +7,11 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Avatar } from '../../components/ui/Avatar'
 import { ProgressBar, EmptyState } from '../../components/ui/Misc'
 import { priorityStyles } from '../../components/ui/badgeStyles'
-import { shortName } from '../../lib/format'
+import { formatDuration, shortName } from '../../lib/format'
 import type { Report } from '../../types'
 import { chartTheme, tooltipStyle } from '../../lib/chartTheme'
+import { usePrinting } from '../../lib/usePrinting'
+import { useAuth } from '../../auth/useAuth'
 
 const SLA_TARGET = 90
 const STATUS_COLORS: Record<string, string> = {
@@ -18,6 +21,21 @@ const STATUS_COLORS: Record<string, string> = {
 const PRIORITY_DOTS: Record<string, string> = Object.fromEntries(
   Object.entries(priorityStyles).map(([k, v]) => [k, v.dot]),
 )
+
+/** A half-page chart on A4 landscape (≈1,030px wide minus a gap and card padding), and its printed height. */
+const PRINT_CHART = { width: 440, height: 176 }
+
+/**
+ * A chart that fills its box on screen (ResponsiveContainer) and has a fixed paper size while
+ * printing, so the PDF has two charts side by side, each filling its card.
+ */
+function ChartBox({ printing, className, children }: { printing: boolean; className: string; children: ReactElement<{ width?: number; height?: number }> }) {
+  return (
+    <div className={`${className} print:h-44`}>
+      {printing ? cloneElement(children, PRINT_CHART) : <ResponsiveContainer>{children}</ResponsiveContainer>}
+    </div>
+  )
+}
 
 /** "2026-09-04" → "4 Sep"; "2026-09" → "Sep 26". Keeps the x-axis readable at both granularities. */
 function tickLabel(period: string, granularity: 'DAY' | 'MONTH'): string {
@@ -41,6 +59,8 @@ export function ReportView({ report, showCompanies = true, showEngineers = true 
   // Re-read on every render: the CSS variables change when the theme is toggled,
   // and ThemeToggle's context update re-renders this tree.
   const ct = chartTheme()
+  const printing = usePrinting()
+  const { user } = useAuth()
   const { totals, sla } = report
   const series = report.series.map((b) => ({ ...b, label: tickLabel(b.period, report.granularity) }))
   const slaGood = sla.resolutionCompliancePct >= SLA_TARGET
@@ -53,12 +73,16 @@ export function ReportView({ report, showCompanies = true, showEngineers = true 
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      {/* print:* = the PDF layout, which can't use the screen-width breakpoints (paper is narrower than xl). */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4 print:grid-cols-4 print:gap-3">
         <StatCard label="Tickets Created" value={totals.created} icon={<RefreshCcw size={18} />} tone="brand" sub={`${totals.resolved} resolved in range`} />
         {/* Working hours, not elapsed — these are measured on the same business calendar that sets
             the SLA deadlines, so a Friday-evening ticket answered Monday morning reads as one hour
             here and as met over there, instead of 64h beside 100% compliance. */}
-        <StatCard label="Avg Resolution Time" value={totals.resolved ? `${totals.avgResolutionHours}h` : '—'} icon={<Clock3 size={18} />} tone="green" sub={`First response ${totals.avgFirstResponseHours}h · business hours`} />
+        <div title="Only time inside business hours counts — evenings, weekends and holidays aren't included. A ticket finished without a reply counts as answered when it was finished.">
+          <StatCard label="Avg Resolution Time" value={formatDuration(totals.avgResolutionMinutes, totals.resolutionSampleSize)} icon={<Clock3 size={18} />} tone="green" className="h-full"
+            sub={`First response ${formatDuration(totals.avgFirstResponseMinutes, totals.firstResponseSampleSize)}${totals.firstResponseSampleSize ? ` · ${totals.firstResponseSampleSize} ticket${totals.firstResponseSampleSize === 1 ? '' : 's'}` : ''} · working hours ⓘ`} />
+        </div>
         <StatCard
           label="SLA Compliance"
           value={sla.measured ? `${sla.resolutionCompliancePct}%` : '—'}
@@ -83,12 +107,11 @@ export function ReportView({ report, showCompanies = true, showEngineers = true 
         />
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2 print:mt-3 print:grid-cols-2 print:gap-3">
         <Card>
           <CardHeader title={`Tickets per ${report.granularity === 'DAY' ? 'day' : 'month'}`} />
           <CardBody>
-            <div className="h-60">
-              <ResponsiveContainer>
+            <ChartBox printing={printing} className="h-60">
                 <AreaChart data={series} margin={{ left: -20, right: 8, top: 8 }}>
                   <defs><linearGradient id="rCreated" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#6366f1" stopOpacity={0.25} /><stop offset="100%" stopColor="#6366f1" stopOpacity={0} /></linearGradient></defs>
                   <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={ct.grid} />
@@ -98,8 +121,7 @@ export function ReportView({ report, showCompanies = true, showEngineers = true 
                   <Area type="monotone" dataKey="created" name="Created" stroke="#6366f1" strokeWidth={2} fill="url(#rCreated)" />
                   <Area type="monotone" dataKey="resolved" name="Resolved" stroke="#22c55e" strokeWidth={2} fill="transparent" />
                 </AreaChart>
-              </ResponsiveContainer>
-            </div>
+            </ChartBox>
             <div className="mt-2 flex justify-center gap-5 text-sm text-muted">
               <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand-500" /> Created</span>
               <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-green-500" /> Resolved</span>
@@ -113,16 +135,14 @@ export function ReportView({ report, showCompanies = true, showEngineers = true 
             {priorityData.length === 0 ? (
               <EmptyState title="No tickets in this range" hint="Try a wider date range." />
             ) : (
-              <div className="h-60">
-                <ResponsiveContainer>
+              <ChartBox printing={printing} className="h-60">
                   <PieChart>
                     <Pie data={priorityData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={2}>
                       {priorityData.map((d) => <Cell key={d.name} fill={d.color} />)}
                     </Pie>
                     <Tooltip contentStyle={tooltipStyle(ct)} />
                   </PieChart>
-                </ResponsiveContainer>
-              </div>
+              </ChartBox>
             )}
             <div className="mt-2 flex flex-wrap justify-center gap-4 text-sm text-muted">
               {priorityData.map((d) => (
@@ -133,12 +153,11 @@ export function ReportView({ report, showCompanies = true, showEngineers = true 
         </Card>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2 print:mt-3 print:grid-cols-2 print:gap-3">
         <Card>
           <CardHeader title="Tickets by Category" />
           <CardBody>
-            <div className="h-56">
-              <ResponsiveContainer>
+            <ChartBox printing={printing} className="h-56">
                 <BarChart data={report.byCategory} margin={{ left: -20, right: 8, top: 8 }}>
                   <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={ct.grid} />
                   <XAxis dataKey="label" tick={{ fontSize: 12, fill: ct.axis }} axisLine={false} tickLine={false} />
@@ -146,8 +165,7 @@ export function ReportView({ report, showCompanies = true, showEngineers = true 
                   <Tooltip cursor={{ fill: ct.cursor }} contentStyle={tooltipStyle(ct)} />
                   <Bar dataKey="count" name="Tickets" fill="#6366f1" radius={[4, 4, 0, 0]} />
                 </BarChart>
-              </ResponsiveContainer>
-            </div>
+            </ChartBox>
           </CardBody>
         </Card>
 
@@ -209,7 +227,7 @@ export function ReportView({ report, showCompanies = true, showEngineers = true 
             {report.byEngineer.length === 0 ? (
               <EmptyState title="No assigned tickets in this range" hint="Assign tickets to see engineer performance." />
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4 print:grid-cols-4">
                 {report.byEngineer.map((e) => (
                   <div key={e.userId} className="flex items-center gap-3 rounded-lg border border-line p-4">
                     <Avatar firstName={e.firstName} lastName={e.lastName} size="lg" />
@@ -225,6 +243,10 @@ export function ReportView({ report, showCompanies = true, showEngineers = true 
           </CardBody>
         </Card>
       )}
+      {/* Print only: so the PDF makes sense on its own. */}
+      <p className="mt-3 hidden text-xs text-muted print:block">
+        Generated {new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}{user ? ` by ${user.firstName} ${user.lastName}` : ''} · durations in working hours
+      </p>
     </>
   )
 }

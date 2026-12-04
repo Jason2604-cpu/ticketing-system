@@ -12,7 +12,6 @@ import com.konohahelpdesk.model.company.Company;
 import com.konohahelpdesk.model.contract.*;
 import com.konohahelpdesk.model.media.MediaFile;
 import com.konohahelpdesk.model.media.MediaKind;
-import com.konohahelpdesk.model.user.Roles;
 import com.konohahelpdesk.model.user.User;
 import com.konohahelpdesk.repository.asset.AssetGroupRepository;
 import com.konohahelpdesk.repository.asset.AssetRepository;
