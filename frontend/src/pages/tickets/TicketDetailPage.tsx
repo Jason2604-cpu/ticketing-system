@@ -24,7 +24,6 @@ import { api, errorMessage } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { formatShortDate, shortName, timeAgo } from '../../lib/format'
 import { priorityStyles } from '../../components/ui/badgeStyles'
-import { useFeature } from '../../lib/useFeature'
 import { LinkifiedText } from '../../components/ui/LinkifiedText'
 import { RelatedArticlesCard } from '../kb/RelatedArticlesCard'
 import { ArticlePickerModal } from '../kb/ArticlePickerModal'
@@ -63,8 +62,6 @@ export default function TicketDetailPage() {
   const confirm = useConfirm()
   const { user, hasRole } = useAuth()
   const isStaff = hasRole('ADMIN', 'ENGINEER')
-  // Staff always see the SLA clocks; customers only when their plan includes SLA Management.
-  const showSla = useFeature('SLA_MANAGEMENT')
   const [comment, setComment] = useState('')
   const [internal, setInternal] = useState(false)
   const [articlePicker, setArticlePicker] = useState(false)
@@ -313,7 +310,6 @@ export default function TicketDetailPage() {
                     </p>
                   )}
                 </div>
-                {showSla && (
                 <div>
                   <p className="flex items-center gap-2 text-xs uppercase tracking-wide text-muted">
                     SLA <SlaBadge state={t.resolutionSla} quiet />
@@ -336,7 +332,6 @@ export default function TicketDetailPage() {
                     )}
                   </ul>
                 </div>
-                )}
                 <div>
                   <p className="text-xs uppercase tracking-wide text-muted">Timeline</p>
                   <ul className="mt-1 space-y-1 text-gray-700">

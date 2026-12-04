@@ -30,7 +30,7 @@ export interface User {
 
 /** The plan feature catalog (app-config.properties app.subscription.features[*].code). */
 export type FeatureCode =
-  | 'TICKET_MANAGEMENT' | 'SLA_MANAGEMENT' | 'AUTOMATION_RULES' | 'KNOWLEDGE_BASE'
+  | 'TICKET_MANAGEMENT' | 'AUTOMATION_RULES' | 'KNOWLEDGE_BASE'
   | 'REPORTING' | 'AUDIT_LOGS' | 'ASSET_MANAGEMENT' | 'AI_FEATURES'
 
 // ── Role Management (custom roles + privileges) ─────────────────────────────

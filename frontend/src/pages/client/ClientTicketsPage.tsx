@@ -6,7 +6,6 @@ import { Topbar } from '../../components/layout/Topbar'
 import { Page } from '../../components/layout/AppShell'
 import { Card } from '../../components/ui/Card'
 import { PriorityBadge, SlaBadge, StatusBadge } from '../../components/ui/Badge'
-import { useFeature } from '../../lib/useFeature'
 import { EmptyState } from '../../components/ui/Misc'
 import { ticketsApi } from '../../api/tickets'
 import { useAuth } from '../../auth/useAuth'
@@ -21,7 +20,6 @@ const TABS: { key: TicketStatus | ''; label: string }[] = [
 export default function ClientTicketsPage() {
   const { user } = useAuth()
   // SLA visibility is a paid feature — a Starter customer sees no SLA badges at all.
-  const hasSla = useFeature('SLA_MANAGEMENT')
   const [params, setParams] = useSearchParams()
   const status = (params.get('status') ?? '') as TicketStatus | ''
   const [q, setQ] = useState(params.get('q') ?? '')
@@ -56,7 +54,7 @@ export default function ClientTicketsPage() {
             <Link key={t.id} to={`/tickets/${t.id}`} className="block px-5 py-4 hover:bg-gray-50">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2"><PriorityBadge priority={t.priority} /><StatusBadge status={t.status} />{hasSla && <SlaBadge state={t.resolutionSla} quiet />}
+                  <div className="flex items-center gap-2"><PriorityBadge priority={t.priority} /><StatusBadge status={t.status} /><SlaBadge state={t.resolutionSla} quiet />
                     {t.status === 'ON_HOLD' && t.holdReasonLabel && <span className="text-xs text-purple-700">{t.holdReasonLabel}</span>}</div>
                   <p className="mt-2 font-medium">{t.title}</p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-4 text-sm text-muted">
